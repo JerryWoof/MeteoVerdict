@@ -1,14 +1,14 @@
 {
- "generated": "2026-11-28T14:44:23+00:00",
- "as_of": "2026-11-27",
+ "generated": "2026-11-29T05:57:49+00:00",
+ "as_of": "2026-11-28",
  "windows": {
   "90d": {
-   "from": "2026-08-30",
-   "to": "2026-11-27"
+   "from": "2026-08-31",
+   "to": "2026-11-28"
   },
   "all": {
    "from": "2026-05-18",
-   "to": "2026-11-27"
+   "to": "2026-11-28"
   },
   "jja": {
    "from": "2026-06-01",
@@ -20,11 +20,11 @@
   },
   "season": {
    "from": "2026-09-01",
-   "to": "2026-11-27"
+   "to": "2026-11-28"
   },
   "son": {
    "from": "2026-09-01",
-   "to": "2026-11-27"
+   "to": "2026-11-28"
   }
  },
  "levels": [
@@ -95,8 +95,8 @@
  "short_record": {
   "90d": {
    "geosphere_arome_austria": {
-    "coverage": 0.767,
-    "days": 69,
+    "coverage": 0.756,
+    "days": 68,
     "variables": [
      "precipitation_24h",
      "precipitation_daily",
@@ -113,17 +113,25 @@
    }
   },
   "all": {
+   "geosphere_arome_austria": {
+    "coverage": 0.799,
+    "days": 135,
+    "variables": [
+     "precipitation_24h",
+     "precipitation_daily"
+    ]
+   },
    "meteofrance_arpege_europe": {
-    "coverage": 0.582,
-    "days": 112,
+    "coverage": 0.585,
+    "days": 113,
     "variables": [
      "wind_speed_10m",
      "wind_speed_10m_hourly"
     ]
    },
    "meteofrance_arpege_world": {
-    "coverage": 0.582,
-    "days": 112,
+    "coverage": 0.585,
+    "days": 113,
     "variables": [
      "wind_speed_10m",
      "wind_speed_10m_hourly"
@@ -237,7 +245,7 @@
   },
   "season": {
    "geosphere_arome_austria": {
-    "coverage": 0.761,
+    "coverage": 0.753,
     "days": 67,
     "variables": [
      "precipitation_24h",
@@ -256,7 +264,7 @@
   },
   "son": {
    "geosphere_arome_austria": {
-    "coverage": 0.761,
+    "coverage": 0.753,
     "days": 67,
     "variables": [
      "precipitation_24h",
@@ -290,7 +298,7 @@
   },
   "single_runs": {
    "from": "2026-10-18",
-   "to": "2026-11-27"
+   "to": "2026-11-28"
   }
  }
 }
