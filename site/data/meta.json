@@ -1,14 +1,14 @@
 {
- "generated": "2026-11-30T17:35:04+00:00",
- "as_of": "2026-11-29",
+ "generated": "2026-12-01T06:07:50+00:00",
+ "as_of": "2026-11-30",
  "windows": {
   "90d": {
-   "from": "2026-09-01",
-   "to": "2026-11-29"
+   "from": "2026-09-02",
+   "to": "2026-11-30"
   },
   "all": {
    "from": "2026-05-18",
-   "to": "2026-11-29"
+   "to": "2026-11-30"
   },
   "jja": {
    "from": "2026-06-01",
@@ -20,11 +20,11 @@
   },
   "season": {
    "from": "2026-09-01",
-   "to": "2026-11-29"
+   "to": "2026-11-30"
   },
   "son": {
    "from": "2026-09-01",
-   "to": "2026-11-29"
+   "to": "2026-11-30"
   }
  },
  "levels": [
@@ -95,8 +95,8 @@
  "short_record": {
   "90d": {
    "geosphere_arome_austria": {
-    "coverage": 0.744,
-    "days": 67,
+    "coverage": 0.733,
+    "days": 66,
     "variables": [
      "precipitation_24h",
      "precipitation_daily",
@@ -114,7 +114,7 @@
   },
   "all": {
    "geosphere_arome_austria": {
-    "coverage": 0.795,
+    "coverage": 0.791,
     "days": 135,
     "variables": [
      "precipitation_24h",
@@ -122,23 +122,23 @@
     ]
    },
    "meteofrance_arpege_europe": {
-    "coverage": 0.587,
-    "days": 114,
+    "coverage": 0.589,
+    "days": 115,
     "variables": [
      "wind_speed_10m",
      "wind_speed_10m_hourly"
     ]
    },
    "meteofrance_arpege_world": {
-    "coverage": 0.587,
-    "days": 114,
+    "coverage": 0.589,
+    "days": 115,
     "variables": [
      "wind_speed_10m",
      "wind_speed_10m_hourly"
     ]
    },
    "ncep_aigfs025": {
-    "coverage": 0.759,
+    "coverage": 0.755,
     "days": 148,
     "variables": [
      "precipitation_24h",
@@ -253,7 +253,7 @@
   },
   "season": {
    "geosphere_arome_austria": {
-    "coverage": 0.744,
+    "coverage": 0.736,
     "days": 67,
     "variables": [
      "precipitation_24h",
@@ -272,7 +272,7 @@
   },
   "son": {
    "geosphere_arome_austria": {
-    "coverage": 0.744,
+    "coverage": 0.736,
     "days": 67,
     "variables": [
      "precipitation_24h",
@@ -306,7 +306,7 @@
   },
   "single_runs": {
    "from": "2026-10-18",
-   "to": "2026-11-29"
+   "to": "2026-11-30"
   }
  }
 }
