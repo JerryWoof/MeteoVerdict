@@ -97,6 +97,7 @@ ALADIN_FROM = date(2026, 6, 23)
 #: Model names in Open-Meteo's "run is not available" errors that differ from our id
 #: (checked live 2026-10-13).
 ALIASES = {
+    "dwd_icon_global_native": "dwd_icon",  # like the other two once the regular grids ended
     "dwd_icon_d2_native": "dwd_icon_d2",
     "dwd_icon_eu_native": "dwd_icon_eu",
     "ncep_gfs013": "ncep_gfs_global",

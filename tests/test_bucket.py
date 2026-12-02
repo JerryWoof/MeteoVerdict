@@ -103,7 +103,7 @@ class FakeBucket:
 def complete(fake, tmp_path, model, run=RUN, **overrides):
     """Every file of ``model``'s run in ``fake``; ``overrides``: file name -> array or
     None (left out)."""
-    source = bucket.SOURCES[model.id]
+    source = bucket.SOURCES[model.id].at(run)
     hours = leads(model, source.horizon(run.hour))
     fake.add_meta(source.bucket, run, hours)
     n = len(hours)
@@ -543,6 +543,13 @@ def test_committed_cells_cover_every_station_and_bucket_model():
         ("dwd_icon_d2", "0-203-0-11792"),
         ("dwd_icon_d2", "0-203-0-20303018003"),
         ("dwd_icon_d2", "0-203-0-20303019001"),
+        # the native grid's eastern edge reaches a little less far: six stations
+        ("dwd_icon_d2_native", "0-203-0-11792"),
+        ("dwd_icon_d2_native", "0-203-0-11797"),
+        ("dwd_icon_d2_native", "0-203-0-20303008001"),
+        ("dwd_icon_d2_native", "0-203-0-20303018003"),
+        ("dwd_icon_d2_native", "0-203-0-20303019001"),
+        ("dwd_icon_d2_native", "0-203-0-20303032003"),
     ]
     assert committed.select("bucket_model", "station_id").is_unique().all()
 
@@ -808,3 +815,62 @@ def test_on_times_gathers_the_values_on_the_times_it_has():
     assert bucket._on_times(axis, value, times, {}).tolist()[:2] == [11.0, 13.0]
     with pytest.raises(ValueError):
         bucket._on_times(axis, value[:2], times)  # an axis longer than the file, as before
+
+
+# --- ICON on its native grid (from 2026-11-30) -----------------------------------------
+
+
+def test_icon_runs_switch_to_the_native_models():
+    eu = bucket.SOURCES["dwd_icon_eu"]
+    last_old, first_native = (
+        datetime(2026, 11, 30, 12, tzinfo=UTC),
+        bucket.NATIVE_FROM["dwd_icon_eu"],
+    )
+    assert eu.at(last_old).bucket == "dwd_icon_eu"
+    assert eu.at(first_native).bucket == "dwd_icon_eu_native"
+    assert eu.at(first_native).gust_model == "dwd_icon_eu_native"
+    assert eu.at(first_native).files()["wind_gusts_10m"] == [
+        ("dwd_icon_eu_native", "wind_gusts_10m")
+    ]
+    assert bucket.SOURCES["dwd_icon"].at(first_native + timedelta(days=1)).bucket == (
+        "dwd_icon_global_native"
+    )
+    assert bucket.SOURCES["dwd_icon_d2"].at(first_native + timedelta(days=1)).bucket == (
+        "dwd_icon_d2_native"
+    )
+    assert bucket.SOURCES["ecmwf_ifs"].at(first_native).bucket == "ecmwf_ifs"
+    assert {"dwd_icon_eu", "dwd_icon_eu_native"} <= set(bucket.bucket_models())
+
+
+def test_native_icon_run_is_read_from_the_native_model(tmp_path):
+    run = bucket.NATIVE_FROM["dwd_icon_eu"] + timedelta(days=1)
+    fake = FakeBucket()
+    complete(fake, tmp_path, ICON_EU, run)
+    assert all("dwd_icon_eu_native" in path for path in fake.files)
+    native = cells(("dwd_icon_eu_native",))
+    got = read(fake, ICON_EU, run, native)
+    assert got.rows is not None, got.reason
+    # the old name has no cells for this run: not read from there
+    assert read(fake, ICON_EU, run, cells()).rows is None
+
+
+def test_icon_native_grid_nearest_cell():
+    # three cells on the sphere: Prague, Vienna, Berlin; (1, cells) like the run files
+    lat = np.array([50.08, 48.21, 52.52])
+    lon = np.array([14.43, 16.37, 13.40])
+    grid = bucket.Grid("dwd_icon_eu_native", "ICON Native Grid", (1, 3, 31), (lat, lon))
+    assert grid.nearest(49.9, 14.2) == (0, 0)
+    assert grid.nearest(48.0, 16.0) == (0, 1)
+    assert grid.nearest(53.0, 13.0) == (0, 2)
+    assert grid.latlon((0, 1)) == (48.21, 16.37)
+    # across the date line and at the pole the great-circle distance decides, not lat/lon
+    wrap = bucket.Grid(
+        "x",
+        "ICON Native Grid",
+        (1, 3, 1),
+        (np.array([0.0, 0.0, 89.0]), np.array([179.9, -10.0, 0.0])),
+    )
+    assert wrap.nearest(0.0, -179.9) == (0, 0)
+    assert wrap.nearest(89.9, 120.0) == (0, 2)
+    with pytest.raises(ValueError):
+        bucket.Grid("x", "ICON Native Grid", (1, 4, 1), (lat, lon))

@@ -1786,6 +1786,36 @@ stored then have no `source` (null) and every hour filled
   latitudes (4i + 16 points on ring i). Where the nearest cell is water (surface height
   −999: DMI at the Rozkoš reservoir) the nearest land cell of the 3 × 3 around it, as
   the API does.
+- **ICON on its native grid (since 2026-11-30):** Open-Meteo stopped writing `dwd_icon`,
+  `dwd_icon_eu` and `dwd_icon_d2` to the bucket (last runs: ICON and ICON-EU 2026-11-30
+  12 UTC, ICON-D2 15 UTC; their `latest.json` are from 30 Nov). The runs are in
+  `dwd_icon_global_native`, `dwd_icon_eu_native` and `dwd_icon_d2_native` (since early
+  October, so both names exist for 3 October to 30 November; also `_ruc_native`,
+  `_15min`, `_model_level` variants, not used). Same variable files, `valid_times`
+  and horizons as before, but on ICON's icosahedral grid: `crs_wkt` is "ICON Native
+  Grid" (sphere, radius 6371229), the files are `(1, cells, time)` (2,949,120 cells
+  global, 768,608 EU, 542,040 D2; chunks of 400 cells × all times), and the cells'
+  `lat` and `lon` (degrees) are the two arrays of the group
+  `data/<model>/static/coordinates.om` (next to `HSURF.om` and `grid.bin`, the
+  API's lookup index). `bucket.SOURCES[...].at(run)` picks the name by run time
+  (`bucket.NATIVE_FROM`: ICON, ICON-D2 from 2026-11-30 18 UTC, ICON-EU from 15 UTC;
+  earlier runs read the old names, so backfills work until they leave the window);
+  the nearest cell is the great-circle nearest (`Grid` kind `icon`;
+  `mvd bucket-cells --model dwd_icon_eu_native ...` rebuilds only the named models);
+  the old models' cells stay in `bucket-cells.csv` (built from the 2026-11-30 00 UTC
+  run, `bucket.RETIRED`). ICON-D2's native grid has no data at six stations in the
+  far east (Ostrava region), the old one at three.
+  **Against the Single Runs API** (runs 2026-12-01 12, 12-02 00 and 06 UTC, all 297
+  stations, native steps, MAE of all values; the API already reports
+  `dwd_icon_d2_native` and `dwd_icon_eu_native` as its model names since October):
+  precipitation equal to rounding for all three; ICON-EU temperature 0.18 °C, wind
+  0.06 m/s, gusts 0.3 m/s (87 % of values within 0.11, 253 of 297 stations exact, the
+  API takes another cell at the rest); ICON temperature 0.15 °C, wind 0.05, gusts 0.2
+  (88 %); ICON-D2 temperature 0.15–0.26 °C, wind 0.13–0.14, gusts 0.22–0.26 (56–72 %
+  within 0.11; it differs at most stations, not explained by cell choice or the
+  elevation correction; not understood). The same comparison for the 2026-11-30 12 UTC
+  run shows the regular-grid files were already further off the API (temperature
+  0.37 °C for ICON and ICON-EU, 0.19 for ICON-D2) than the native ones (0.14, 0.18, 0.10).
 - **Same conventions as the API:** temperature corrected from the cell's surface height
   to the station's elevation with 0.65 K per 100 m (AIFS with the IFS 0.25° height, AIGFS
   with the GFS 0.25° height, as the API; ICON-D2 has no data at one station in the far
