@@ -1,14 +1,18 @@
 {
- "generated": "2026-12-02T00:24:25+00:00",
- "as_of": "2026-11-30",
+ "generated": "2026-12-02T05:58:51+00:00",
+ "as_of": "2026-12-01",
  "windows": {
   "90d": {
-   "from": "2026-09-02",
-   "to": "2026-11-30"
+   "from": "2026-09-03",
+   "to": "2026-12-01"
   },
   "all": {
    "from": "2026-05-18",
-   "to": "2026-11-30"
+   "to": "2026-12-01"
+  },
+  "djf": {
+   "from": "2026-12-01",
+   "to": "2026-12-01"
   },
   "jja": {
    "from": "2026-06-01",
@@ -19,8 +23,8 @@
    "to": "2026-05-31"
   },
   "season": {
-   "from": "2026-09-01",
-   "to": "2026-11-30"
+   "from": "2026-12-01",
+   "to": "2026-12-01"
   },
   "son": {
    "from": "2026-09-01",
@@ -95,8 +99,8 @@
  "short_record": {
   "90d": {
    "geosphere_arome_austria": {
-    "coverage": 0.733,
-    "days": 66,
+    "coverage": 0.722,
+    "days": 65,
     "variables": [
      "precipitation_24h",
      "precipitation_daily",
@@ -114,7 +118,7 @@
   },
   "all": {
    "geosphere_arome_austria": {
-    "coverage": 0.791,
+    "coverage": 0.787,
     "days": 135,
     "variables": [
      "precipitation_24h",
@@ -122,16 +126,16 @@
     ]
    },
    "meteofrance_arpege_europe": {
-    "coverage": 0.589,
-    "days": 115,
+    "coverage": 0.591,
+    "days": 116,
     "variables": [
      "wind_speed_10m",
      "wind_speed_10m_hourly"
     ]
    },
    "meteofrance_arpege_world": {
-    "coverage": 0.589,
-    "days": 115,
+    "coverage": 0.591,
+    "days": 116,
     "variables": [
      "wind_speed_10m",
      "wind_speed_10m_hourly"
@@ -243,25 +247,6 @@
     ]
    }
   },
-  "season": {
-   "geosphere_arome_austria": {
-    "coverage": 0.736,
-    "days": 67,
-    "variables": [
-     "precipitation_24h",
-     "precipitation_daily",
-     "temperature_2m",
-     "temperature_2m_00utc",
-     "temperature_2m_06utc",
-     "temperature_2m_12utc",
-     "temperature_2m_18utc",
-     "temperature_2m_hourly",
-     "temperature_max",
-     "wind_speed_10m",
-     "wind_speed_10m_hourly"
-    ]
-   }
-  },
   "son": {
    "geosphere_arome_austria": {
     "coverage": 0.736,
@@ -298,7 +283,7 @@
   },
   "single_runs": {
    "from": "2026-10-18",
-   "to": "2026-11-30"
+   "to": "2026-12-01"
   }
  }
 }
