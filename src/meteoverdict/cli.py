@@ -1072,11 +1072,20 @@ def bucket_cells(
         Path | None,
         typer.Option("--stations", help="Station subset CSV. Default: the committed one."),
     ] = None,
+    only: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--model",
+            help="Rebuild only this bucket model (repeatable) and keep the other rows of the "
+            "existing file. Default: every bucket model.",
+        ),
+    ] = None,
 ) -> None:
     """Rebuild the grid cell of every run station in every bucket model (nearest cell,
     its model surface height) from Open-Meteo's open-data bucket. Needed after the station subset
     or a model's grid changes (the bucket's reader then reports a grid not in the cells
-    file and the API is asked instead)."""
+    file and the API is asked instead). ICON's native grids (``dwd_icon_*_native``) take
+    their cell coordinates from the bucket's ``static/coordinates.om``."""
     chosen = (
         runs.parse_run(run)
         if run
@@ -1087,7 +1096,10 @@ def bucket_cells(
     limits = httpx.Limits(max_connections=64, max_keepalive_connections=64)
     with httpx.Client(timeout=60, limits=limits) as client:
         points = runs.load_stations(stations_path)
-        cells = bucket.build_cells(bucket.Bucket(client), points, chosen, log=typer.echo)
+        cells = bucket.build_cells(bucket.Bucket(client), points, chosen, only, log=typer.echo)
+    if only and out.exists():
+        kept = bucket.load_cells(out).filter(~pl.col("bucket_model").is_in(only))
+        cells = pl.concat([kept, cells])
     bucket.write_cells(cells, out)
     typer.echo(f"{cells.height} cells of {cells['bucket_model'].n_unique()} models → {out}")
 

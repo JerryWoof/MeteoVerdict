@@ -22,7 +22,15 @@ the API's conventions:
   and maxima over the preceding step (precipitation for most models, the gusts of
   some) leave out the run's first step;
 - model names: GFS from ``ncep_gfs013`` (gusts from ``ncep_gfs025``), GEM Global from
-  ``cmc_gem_gdps_15km``, ARPEGE World from ``meteofrance_arpege_world025``;
+  ``cmc_gem_gdps_15km``, ARPEGE World from ``meteofrance_arpege_world025``; **ICON,
+  ICON-EU and ICON-D2 from ``dwd_icon_global_native``, ``dwd_icon_eu_native`` and
+  ``dwd_icon_d2_native`` for runs from 2026-11-30 15-18 UTC** (``NATIVE_FROM``: Open-Meteo
+  stopped writing ``dwd_icon``, ``dwd_icon_eu`` and ``dwd_icon_d2`` then; runs before
+  keep the old names, so backfills work). These models are on ICON's icosahedral grid
+  (shape (1, cells, t), ``crs_wkt`` "ICON Native Grid"): the cells' latitude and
+  longitude are in ``data/<model>/static/coordinates.om`` (``icon_coordinates``), the
+  nearest cell is the great-circle nearest, the surface height is ``static/HSURF.om``
+  as before; variables, times and horizons are the same as under the old names;
 - precipitation below 0 (a few packing artefacts) as 0.
 
 **Further variables** (``EXTRA``, ``read_run(extra=True)``, since 2026-10-19): the files
@@ -52,11 +60,12 @@ from __future__ import annotations
 
 import math
 import re
+import tempfile
 import threading
 import time
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from importlib.resources import files
 from pathlib import Path
@@ -112,6 +121,17 @@ class Source:
     gusts: str | None = ""
     #: last lead hour of a complete run, by run hour (default 120, the stored maximum)
     horizon_h: dict[int, int] = field(default_factory=dict)
+    #: bucket model on the native grid that replaced ``bucket`` for runs from ``native_from``
+    #: on (``at``); "" = none
+    native: str = ""
+    native_from: datetime | None = None
+
+    def at(self, run: datetime) -> Source:
+        """The source as the bucket has it for ``run``: ICON moved to its native-grid models
+        (``dwd_icon_*_native``) when Open-Meteo stopped writing the regular-grid ones."""
+        if self.native and self.native_from is not None and run >= self.native_from:
+            return replace(self, bucket=self.native, native="")
+        return self
 
     @property
     def gust_model(self) -> str | None:
@@ -305,15 +325,40 @@ def _all(hours: int) -> dict[int, int]:
     return {h: hours for h in range(24)}
 
 
+#: The first run read from the native-grid model: the regular-grid one has runs up to the one
+#: before (last: ICON 2026-11-30 12 UTC, ICON-EU 12 UTC, ICON-D2 15 UTC). The native models
+#: have the same runs since October, so a backfill of older runs reads the old name.
+NATIVE_FROM = {
+    "dwd_icon": datetime(2026, 11, 30, 18, tzinfo=UTC),
+    "dwd_icon_eu": datetime(2026, 11, 30, 15, tzinfo=UTC),
+    "dwd_icon_d2": datetime(2026, 11, 30, 18, tzinfo=UTC),
+}
+#: Run whose ``meta.json`` gives the grid of a bucket model that is no longer written
+#: (``mvd bucket-cells`` reads yesterday's run otherwise)
+RETIRED = {m: datetime(2026, 11, 30, tzinfo=UTC) for m in NATIVE_FROM}
+
+
 #: The 19 models (checked against the bucket and the API 2026-10-13..16).
 SOURCES: dict[str, Source] = {
     "chmi_aladin_cz_1km": Source("chmi_aladin_cz_1km", "speed", horizon_h=_all(72)),
     "chmi_aladin_central_europe_2km": Source(
         "chmi_aladin_central_europe_2km", "speed", horizon_h=_all(72)
     ),
-    "dwd_icon_d2": Source("dwd_icon_d2", horizon_h=_all(48)),
+    # ICON: from 2026-11-30 the regular-grid models stopped (``NATIVE_FROM``), the runs
+    # are in the ``_native`` ones (same variables, times and horizons, icosahedral grid)
+    "dwd_icon_d2": Source(
+        "dwd_icon_d2",
+        horizon_h=_all(48),
+        native="dwd_icon_d2_native",
+        native_from=NATIVE_FROM["dwd_icon_d2"],
+    ),
     # the runs in between (03, 09, 15, 21 UTC) reach 30 h (the outlook reads them)
-    "dwd_icon_eu": Source("dwd_icon_eu", horizon_h={h: 30 for h in (3, 9, 15, 21)}),
+    "dwd_icon_eu": Source(
+        "dwd_icon_eu",
+        horizon_h={h: 30 for h in (3, 9, 15, 21)},
+        native="dwd_icon_eu_native",
+        native_from=NATIVE_FROM["dwd_icon_eu"],
+    ),
     "ecmwf_ifs": Source("ecmwf_ifs"),
     "ecmwf_ifs025": Source("ecmwf_ifs025"),
     "ecmwf_aifs025_single": Source("ecmwf_aifs025_single", gusts=None),
@@ -325,7 +370,9 @@ SOURCES: dict[str, Source] = {
     "geosphere_arome_austria": Source("geosphere_arome_austria", "speed", horizon_h=_all(60)),
     "knmi_harmonie_arome_europe": Source("knmi_harmonie_arome_europe", "speed", horizon_h=_all(60)),
     "dmi_harmonie_arome_europe": Source("dmi_harmonie_arome_europe", "speed", horizon_h=_all(59)),
-    "dwd_icon": Source("dwd_icon"),
+    "dwd_icon": Source(
+        "dwd_icon", native="dwd_icon_global_native", native_from=NATIVE_FROM["dwd_icon"]
+    ),
     "gem_global": Source("cmc_gem_gdps_15km", "speed"),
     "jma_gsm": Source("jma_gsm", gusts=None),
     "cma_grapes_global": Source("cma_grapes_global"),
@@ -347,7 +394,10 @@ PROJ = {
 
 def bucket_models() -> list[str]:
     """Every bucket model read (main and gust sources), sorted."""
-    return sorted({b for s in SOURCES.values() for v in s.files().values() for b, _ in v})
+    return sorted(
+        {b for s in SOURCES.values() for v in s.files().values() for b, _ in v}
+        | {s.native for s in SOURCES.values() if s.native}
+    )
 
 
 def run_path(bucket_model: str, run: datetime) -> str:
@@ -490,10 +540,34 @@ class Grid:
     run's ``meta.json`` (``crs_wkt`` with its ``BBOX``) and the file's shape. Regular
     lat/lon, Lambert conformal (ALADIN Central Europe, DMI) and rotated (KNMI) grids
     through pyproj; ECMWF's O1280 reduced Gaussian grid (shape (1, 6599680, t)) from its
-    Gaussian latitudes with 4i + 16 points on ring i."""
+    Gaussian latitudes with 4i + 16 points on ring i; ICON's native icosahedral grid
+    (shape (1, cells, t), ``crs_wkt`` "ICON Native Grid") from the cells' ``coordinates``
+    (latitude and longitude in degrees, ``icon_coordinates``), nearest by great-circle
+    distance."""
 
-    def __init__(self, bucket_model: str, wkt: str, shape: tuple[int, ...]) -> None:
+    def __init__(
+        self,
+        bucket_model: str,
+        wkt: str,
+        shape: tuple[int, ...],
+        coordinates: tuple[np.ndarray, np.ndarray] | None = None,
+    ) -> None:
         self.model = bucket_model
+        if coordinates is not None:
+            self.kind = "icon"
+            self.cell_lat = np.asarray(coordinates[0], dtype=np.float64)
+            self.cell_lon = np.asarray(coordinates[1], dtype=np.float64)
+            if (
+                shape[0] != 1
+                or shape[1] != len(self.cell_lat)
+                or len(self.cell_lat) != len(self.cell_lon)
+            ):
+                raise ValueError(f"{bucket_model}: {len(self.cell_lat)} coordinates for {shape}")
+            lat, lon = np.radians(self.cell_lat), np.radians(self.cell_lon)
+            self.xyz = np.stack(
+                [np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon), np.sin(lat)], axis=1
+            )
+            return
         if shape[0] == 1 and shape[1] == O1280_POINTS:
             self.kind = "o1280"
             n = 1280
@@ -523,6 +597,12 @@ class Grid:
 
     def nearest(self, lat: float, lon: float) -> tuple[int, int]:
         """``(y, x)``: the array index (for O1280 ``(0, point)``)."""
+        if self.kind == "icon":
+            la, lo = math.radians(lat), math.radians(lon)
+            point = np.array(
+                [math.cos(la) * math.cos(lo), math.cos(la) * math.sin(lo), math.sin(la)]
+            )
+            return 0, int(np.argmax(self.xyz @ point))
         if self.kind == "o1280":
             ring = int(np.argmin(abs(self.lats - lat)))
             n = int(self.npts[ring])
@@ -542,12 +622,40 @@ class Grid:
         ]
 
     def latlon(self, index: tuple[int, int]) -> tuple[float, float]:
+        if self.kind == "icon":
+            return float(self.cell_lat[index[1]]), float(self.cell_lon[index[1]])
         if self.kind == "o1280":
             ring = int(np.searchsorted(self.offsets, index[1], side="right") - 1)
             lon = (index[1] - self.offsets[ring]) * 360 / self.npts[ring]
             return float(self.lats[ring]), float(lon - 360 if lon > 180 else lon)
         lon, lat = self.inv.transform(self.x0 + index[1] * self.dx, self.y0 + index[0] * self.dy)
         return float(lat), float(lon)
+
+
+def icon_coordinates(bucket: Bucket, bucket_model: str) -> tuple[np.ndarray, np.ndarray]:
+    """Latitude and longitude (degrees) of every cell of an ICON native grid, from the
+    bucket's ``data/<model>/static/coordinates.om`` (a group with arrays ``lat`` and ``lon``
+    of shape (1, cells), in the cell order of the run files). The file (3 to 18 MB) is
+    downloaded whole: its 400-cell chunks would take thousands of range requests."""
+    from omfiles import OmFileReader
+
+    url = bucket.url(f"data/{bucket_model}/static/coordinates.om")
+    try:
+        content = bucket._request("GET", url).content
+    except FileNotFoundError:
+        raise FileNotFoundError(f"{bucket_model}: no static/coordinates.om") from None
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "coordinates.om"
+        path.write_bytes(content)
+        group = OmFileReader.from_path(str(path))
+        try:
+            lat, lon = (
+                np.asarray(group.get_child_by_name(name)[0, :], dtype=np.float64).ravel()
+                for name in ("lat", "lon")
+            )
+        finally:
+            group.close()
+    return lat, lon
 
 
 def distance_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -629,16 +737,23 @@ def build_cells(
     rows = []
     with ThreadPoolExecutor(threads) as pool:
         for bucket_model in models or bucket_models():
-            meta = bucket.meta(bucket_model, run)
+            # a model no longer written is read from its last run
+            when = RETIRED.get(bucket_model, run)
+            meta = bucket.meta(bucket_model, when)
             if meta is None:
-                raise FileNotFoundError(f"{bucket_model}: no meta.json for {run:%Y-%m-%d %H} UTC")
+                raise FileNotFoundError(f"{bucket_model}: no meta.json for {when:%Y-%m-%d %H} UTC")
             variable = "wind_gusts_10m" if bucket_model == "ncep_gfs025" else "temperature_2m"
-            reader = bucket.open(f"{run_path(bucket_model, run)}/{variable}.om")
+            reader = bucket.open(f"{run_path(bucket_model, when)}/{variable}.om")
             if reader is None:
                 raise FileNotFoundError(f"{bucket_model}: no {variable}.om")
             shape = tuple(reader.shape)
             reader.close()
-            grid = Grid(bucket_model, meta["crs_wkt"], shape)
+            coordinates = (
+                icon_coordinates(bucket, bucket_model)
+                if "ICON Native Grid" in meta["crs_wkt"]
+                else None
+            )
+            grid = Grid(bucket_model, meta["crs_wkt"], shape, coordinates)
             hsurf_model = HSURF_FROM.get(bucket_model, bucket_model)
             hsurf = bucket.open(f"data/{hsurf_model}/static/HSURF.om")
             if hsurf is not None and tuple(hsurf.shape[:2]) != shape[:2]:
@@ -764,6 +879,7 @@ def _read_run(bucket, model, run, stations, cells, pool, readers, extra, max_lea
     source = SOURCES.get(model.id)
     if source is None:
         return Fetched(None, "not in the bucket")
+    source = source.at(run)
     files_ = source.files()
     metas = {}
     for bucket_model in sorted({b for parts in files_.values() for b, _ in parts}):
