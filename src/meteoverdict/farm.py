@@ -499,7 +499,7 @@ def farm_scores(
     forecasts: pl.LazyFrame | pl.DataFrame,
     observations: pl.LazyFrame | pl.DataFrame,
     models: list[Model],
-    chunk_runs: int = 24,
+    chunk_runs: int = 6,
 ) -> tuple[pl.DataFrame, dict]:
     """Event scores per event, threshold, bin and model on the fair set (``COLUMNS``),
     and facts about the sample (``models``, ``first_run``, ``last_run``, ``stations``,
@@ -520,16 +520,25 @@ def farm_scores(
     obs = observations.lazy().filter(pl.col("station_id").is_in(stations))
     observed = {event: observed_units(obs, event) for event in EVENTS}
     run_list = sorted(forecasts.select("run").unique().collect()["run"].to_list())
-    sums, keys, used = [], ["event", "threshold", "bin", "model"], []
-    unit_sets = []
+    sums, keys = [], ["event", "threshold", "bin", "model"]
+    # what the pieces say about the sample, small (a piece's runs are not in another's)
+    spread_runs, used_models, used_stations, used_runs = [], [], [], []
+    wanted = ["run", "model", "station_id", "lead_h", "valid_time", "source"]
+    wanted += sorted({spec["variable"] for spec in EVENTS.values()})
     for i in range(0, len(run_list), chunk_runs):
-        chunk = forecasts.filter(pl.col("run").is_in(run_list[i : i + chunk_runs])).collect()
+        chunk = forecasts.filter(pl.col("run").is_in(run_list[i : i + chunk_runs]))
+        # only the columns the events need: the runs have ~40 weather columns
+        chunk = chunk.select(c for c in wanted if c in chunk.collect_schema().names()).collect()
         pairs = fair_pairs(chunk, observed, required_, models)
         if pairs.height == 0:
             continue
         sums.append(count(pairs))
-        unit_sets.append(pairs.select("event", "bin", "model", "run", "station_id").unique())
-        used.append(pairs.select("model", "run", "station_id"))
+        spread_runs.append(
+            pairs.group_by("event", "bin", "model").agg(pl.col("run").n_unique().alias("runs"))
+        )
+        used_stations.append(pairs.select("event", "bin", "model", "station_id").unique())
+        used_models.append(pairs.group_by("model").agg(pl.col("run").n_unique().alias("runs")))
+        used_runs.append(pairs.select("run").unique())
     info = {
         "models": {},
         "first_run": None,
@@ -544,12 +553,15 @@ def farm_scores(
         return pl.DataFrame(schema={c: pl.Null for c in COLUMNS}).clear(), info
     totals = pl.concat(sums).group_by(keys).agg(pl.all().sum())
     spread = (
-        pl.concat(unit_sets)
-        .unique()
+        pl.concat(spread_runs)
         .group_by("event", "bin", "model")
-        .agg(
-            pl.col("run").n_unique().alias("runs"),
-            pl.col("station_id").n_unique().alias("stations"),
+        .agg(pl.col("runs").sum())
+        .join(
+            pl.concat(used_stations)
+            .unique()
+            .group_by("event", "bin", "model")
+            .agg(pl.col("station_id").n_unique().alias("stations")),
+            on=["event", "bin", "model"],
         )
     )
     order = pl.DataFrame(
@@ -569,13 +581,13 @@ def farm_scores(
         .sort("_o", "_b", "model")
         .select(COLUMNS)
     )
-    every = pl.concat(used)
-    per_model = every.group_by("model").agg(pl.col("run").n_unique().alias("runs")).sort("model")
+    per_model = pl.concat(used_models).group_by("model").agg(pl.col("runs").sum()).sort("model")
+    every_run = pl.concat(used_runs).unique()["run"]
     info["models"] = dict(per_model.rows())
-    info["first_run"] = every["run"].min()
-    info["last_run"] = every["run"].max()
-    info["stations"] = every["station_id"].n_unique()
-    info["runs"] = every["run"].n_unique()
+    info["first_run"] = every_run.min()
+    info["last_run"] = every_run.max()
+    info["stations"] = pl.concat(used_stations)["station_id"].n_unique()
+    info["runs"] = every_run.len()
     return table, info
 
 
