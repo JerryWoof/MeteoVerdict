@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-01T06:07:50+00:00",
+ "generated": "2026-12-02T00:24:25+00:00",
  "as_of": "2026-11-30",
  "windows": {
   "90d": {
@@ -135,14 +135,6 @@
     "variables": [
      "wind_speed_10m",
      "wind_speed_10m_hourly"
-    ]
-   },
-   "ncep_aigfs025": {
-    "coverage": 0.755,
-    "days": 148,
-    "variables": [
-     "precipitation_24h",
-     "precipitation_daily"
     ]
    }
   },
