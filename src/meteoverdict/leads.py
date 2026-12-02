@@ -46,6 +46,7 @@ from __future__ import annotations
 import json
 import re
 import zlib
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -62,6 +63,8 @@ MAX_LEAD_H = 72
 #: Hourly precipitation event: at least 0.1 mm in the hour.
 THRESHOLD = 0.1
 RUN_HOURS = ("00", "06", "12", "18")
+#: Archived ALADIN runs (all models of each) scored at a time (``pair_chunks``).
+ARCHIVE_CHUNK_RUNS = 24
 
 UNITS = {
     "temperature_2m": "°C, instant value at the valid time",
@@ -160,10 +163,14 @@ def forecast_hours(archive: pl.LazyFrame | pl.DataFrame) -> pl.LazyFrame:
 
 
 def pairs(
-    forecasts: pl.LazyFrame | pl.DataFrame, observations: pl.LazyFrame | pl.DataFrame
+    forecasts: pl.LazyFrame | pl.DataFrame,
+    observations: pl.LazyFrame | pl.DataFrame,
+    n_models: int | None = None,
 ) -> pl.DataFrame:
     """Forecast-observation pairs on station, valid time and variable, restricted to the
-    sample every model has (same runs, stations, lead hours and variables)."""
+    sample every model has (same runs, stations, lead hours and variables).
+    ``n_models``: the models to have (default: those in ``forecasts``; give it for some
+    of the runs of an archive, ``pair_chunks``)."""
     obs = (
         observations.lazy()
         .filter(pl.col("variable").is_in(VARIABLES))
@@ -176,7 +183,8 @@ def pairs(
         .unique(["station_id", "valid_time", "variable"], keep="first")
     )
     joined = forecasts.lazy().join(obs, on=["station_id", "valid_time", "variable"])
-    n_models = forecasts.lazy().select(pl.col("model").n_unique()).collect().item()
+    if n_models is None:
+        n_models = forecasts.lazy().select(pl.col("model").n_unique()).collect().item()
     return (
         joined.filter(pl.col("model").n_unique().over(PAIR_KEYS) == n_models)
         .with_columns(pl.col("run").dt.strftime("%H").alias("run_hour"))
@@ -184,48 +192,156 @@ def pairs(
     )
 
 
-def _scores(pairs_: pl.DataFrame, by: list[str]) -> pl.DataFrame:
-    rain = pl.col("variable") == "precipitation"
+def pair_chunks(
+    files: list[Path],
+    observations: pl.LazyFrame | pl.DataFrame,
+    chunk_runs: int = ARCHIVE_CHUNK_RUNS,
+) -> Iterator[pl.DataFrame]:
+    """``pairs`` of the archived runs in ``files`` ``chunk_runs`` runs at a time (all the
+    models of a run together): the same pairs as ``pairs(forecast_hours(read_archive
+    (files)), observations)``, in pieces that fit in memory."""
+    by_run: dict[datetime, list[Path]] = {}
+    models = set()
+    for path in files:
+        parsed = run_of(path.name)
+        if parsed is not None:
+            models.add(parsed[0])
+            by_run.setdefault(parsed[1], []).append(path)
+    starts = sorted(by_run)
+    for i in range(0, len(starts), chunk_runs):
+        chunk = [path for start in starts[i : i + chunk_runs] for path in by_run[start]]
+        yield pairs(forecast_hours(read_archive(chunk)), observations, len(models))
+
+
+def _score_sums(pairs_: pl.DataFrame, by: list[str]) -> tuple[pl.DataFrame, pl.DataFrame]:
+    """The sums of the scores by ``by`` and the (``by``, station) pairs they cover."""
     counts = metrics.contingency_counts(THRESHOLD)
-    table = pairs_.group_by(by).agg(
+    sums = pairs_.group_by(by).agg(
+        pl.col("run").n_unique().alias("runs"), *metrics.error_sums(), *counts
+    )
+    return sums, pairs_.select(*by, "station_id").unique()
+
+
+def _model_facts(pairs_: pl.DataFrame) -> pl.DataFrame:
+    return pairs_.group_by("model").agg(
         pl.col("run").n_unique().alias("runs"),
-        pl.col("station_id").n_unique().alias("stations"),
-        *metrics.error_sums(),
-        *counts,
+        pl.len().alias("pairs"),
+        pl.col("run").min().alias("first"),
+        pl.col("run").max().alias("last"),
     )
-    return metrics.continuous_scores(table).with_columns(
-        pl.when(rain).then(pl.col(c)).otherwise(None).alias(c) for c in COUNTS
+
+
+def _merge_facts(parts: list[pl.DataFrame]) -> dict:
+    """``models`` (``runs``, ``pairs``), ``first_run`` and ``last_run`` from the
+    ``_model_facts`` of pieces with different runs."""
+    found = (
+        pl.concat(parts)
+        .group_by("model")
+        .agg(
+            pl.col("runs").sum(),
+            pl.col("pairs").sum(),
+            pl.col("first").min(),
+            pl.col("last").max(),
+        )
+        .sort("model")
+        if parts
+        else None
     )
+    if found is None or found.height == 0:
+        return {"models": {}, "first_run": None, "last_run": None}
+    return {
+        "models": {
+            m: {"runs": r, "pairs": n} for m, r, n in found.select("model", "runs", "pairs").rows()
+        },
+        "first_run": found["first"].min(),
+        "last_run": found["last"].max(),
+    }
+
+
+class LeadTotals:
+    """The sums of ``lead_scores`` over pairs given in pieces (``add``): the pieces must
+    hold different runs, so that the runs and the sums add up. ``scores`` then gives the
+    table ``lead_scores`` would for all the pairs at once."""
+
+    def __init__(self, stations: pl.DataFrame | None = None) -> None:
+        self.kraj = stations is not None and {"kraj_code", "kraj"} <= set(stations.columns)
+        self.stations = stations
+        self.sums: dict[str, list[pl.DataFrame]] = {"cz": [], "kraj": []}
+        self.sets: dict[str, list[pl.DataFrame]] = {"cz": [], "kraj": []}
+        self.models: list[pl.DataFrame] = []
+        self.pairs = 0
+
+    def add(self, pairs_: pl.DataFrame) -> None:
+        keys = ["model", "variable", "lead_h"]
+        all_runs = pairs_.with_columns(pl.lit("all").alias("run_hour"))
+        both = pl.concat([all_runs, pairs_.select(all_runs.columns)])
+        parts = {"cz": _score_sums(both, ["run_hour", *keys])}
+        if self.kraj:
+            by_kraj = all_runs.join(
+                self.stations.select(
+                    pl.col("id").alias("station_id"),
+                    pl.col("kraj_code").alias("region"),
+                    pl.col("kraj").alias("region_name"),
+                ),
+                on="station_id",
+            ).drop_nulls("region")
+            parts["kraj"] = _score_sums(by_kraj, ["region", "region_name", "run_hour", *keys])
+        for level, (sums, sets) in parts.items():
+            self.sums[level].append(sums)
+            self.sets[level].append(sets)
+        self.models.append(_model_facts(pairs_))
+        self.pairs += pairs_.height
+
+    def facts(self) -> dict:
+        """What ``document`` says of the pairs (``pair_facts``)."""
+        return _merge_facts(self.models)
+
+    def _level(self, level: str, by: list[str]) -> pl.DataFrame:
+        sums = pl.concat(self.sums[level]).group_by(by).agg(pl.all().sum())
+        stations = (
+            pl.concat(self.sets[level])
+            .unique()
+            .group_by(by)
+            .agg(pl.col("station_id").n_unique().alias("stations"))
+        )
+        rain = pl.col("variable") == "precipitation"
+        # the order of the columns of a single ``group_by``: keys, runs, stations, sums
+        table = sums.join(stations, on=by).select(
+            *by, "runs", "stations", *(c for c in sums.columns if c not in (*by, "runs"))
+        )
+        return metrics.continuous_scores(table).with_columns(
+            pl.when(rain).then(pl.col(c)).otherwise(None).alias(c) for c in COUNTS
+        )
+
+    def scores(self) -> pl.DataFrame:
+        keys = ["model", "variable", "lead_h"]
+        if not self.sums["cz"]:
+            return pl.DataFrame(schema={c: pl.Null for c in COLUMNS})
+        frames = [
+            self._level("cz", ["run_hour", *keys]).with_columns(
+                pl.lit("cz").alias("region"), pl.lit("Česko").alias("region_name")
+            )
+        ]
+        if self.kraj:
+            frames.append(self._level("kraj", ["region", "region_name", "run_hour", *keys]))
+        order = {h: i for i, h in enumerate(["all", *RUN_HOURS])}
+        return (
+            pl.concat(frames, how="diagonal_relaxed")
+            .with_columns(
+                pl.col("run_hour").replace_strict(order, return_dtype=pl.Int8).alias("_o")
+            )
+            .sort("region", "_o", "model", "variable", "lead_h")
+            .drop("_o")
+        )
 
 
 def lead_scores(pairs_: pl.DataFrame, stations: pl.DataFrame | None = None) -> pl.DataFrame:
     """Scores by lead hour: Czechia (``region`` "cz") for all runs (``run_hour``
     "all") and for each run hour, and, with a station table, each kraj for all runs
     (``region`` = kraj code, plus ``region_name``)."""
-    keys = ["model", "variable", "lead_h"]
-    all_runs = pairs_.with_columns(pl.lit("all").alias("run_hour"))
-    frames = [
-        _scores(
-            pl.concat([all_runs, pairs_.select(all_runs.columns)]), ["run_hour", *keys]
-        ).with_columns(pl.lit("cz").alias("region"), pl.lit("Česko").alias("region_name"))
-    ]
-    if stations is not None and {"kraj_code", "kraj"} <= set(stations.columns):
-        by_kraj = all_runs.join(
-            stations.select(
-                pl.col("id").alias("station_id"),
-                pl.col("kraj_code").alias("region"),
-                pl.col("kraj").alias("region_name"),
-            ),
-            on="station_id",
-        ).drop_nulls("region")
-        frames.append(_scores(by_kraj, ["region", "region_name", "run_hour", *keys]))
-    order = {h: i for i, h in enumerate(["all", *RUN_HOURS])}
-    return (
-        pl.concat(frames, how="diagonal_relaxed")
-        .with_columns(pl.col("run_hour").replace_strict(order, return_dtype=pl.Int8).alias("_o"))
-        .sort("region", "_o", "model", "variable", "lead_h")
-        .drop("_o")
-    )
+    totals = LeadTotals(stations)
+    totals.add(pairs_)
+    return totals.scores()
 
 
 def publication_delays(archive: pl.LazyFrame | pl.DataFrame) -> dict[str, float | None]:
@@ -250,12 +366,13 @@ def publication_delays(archive: pl.LazyFrame | pl.DataFrame) -> dict[str, float 
 
 def document(
     table: pl.DataFrame,
-    pairs_: pl.DataFrame,
+    pairs_: pl.DataFrame | dict,
     generated: datetime,
     delays: dict[str, float | None] | None = None,
     names: dict[str, str] | None = None,
 ) -> dict:
-    """``leads.json`` / ``leads-kraj.json``: header and ``{"columns", "rows"}``."""
+    """``leads.json`` / ``leads-kraj.json``: header and ``{"columns", "rows"}``.
+    ``pairs_``: the pairs, or their ``LeadTotals.facts``."""
     regions = (
         dict(table.select("region", "region_name").unique().sort("region").iter_rows())
         if table.height
@@ -264,16 +381,15 @@ def document(
     rounded = table.select(
         pl.col(c).round(3) if c in ("mae", "bias", "rmse") else pl.col(c) for c in COLUMNS
     )
-    models = {}
-    for model in sorted(pairs_["model"].unique().to_list()) if pairs_.height else []:
-        mine = pairs_.filter(pl.col("model") == model)
-        models[model] = {
+    facts = pairs_ if isinstance(pairs_, dict) else _merge_facts([_model_facts(pairs_)])
+    models = {
+        model: {
             "name": (names or {}).get(model, model),
-            "runs": mine["run"].n_unique(),
-            "pairs": mine.height,
+            **mine,
             "publication_delay_h": (delays or {}).get(model),
         }
-    runs = pairs_["run"] if pairs_.height else pl.Series([], dtype=pl.Datetime("us", "UTC"))
+        for model, mine in facts["models"].items()
+    }
     stamp = "%Y-%m-%dT%H:%MZ"
     return {
         "generated": generated.strftime(stamp),
@@ -282,8 +398,8 @@ def document(
             "against the ČHMÚ station observation at its valid time (run + lead). Both "
             "domains on the same runs, stations and hours. Not the D+N scores."
         ),
-        "first_run": runs.min().strftime(stamp) if runs.len() else None,
-        "last_run": runs.max().strftime(stamp) if runs.len() else None,
+        "first_run": facts["first_run"].strftime(stamp) if facts["first_run"] else None,
+        "last_run": facts["last_run"].strftime(stamp) if facts["last_run"] else None,
         "models": models,
         "variables": UNITS,
         "regions": regions,
@@ -412,27 +528,31 @@ def run_pairs(
     """Forecast-observation pairs of some runs in the fair set, once per stratum (the
     run's own hour and "all"): only required models, only (run, station, lead,
     variable) that all of them have."""
-    long = (
-        forecasts.lazy()
-        .unpivot(
-            index=RUN_INDEX, on=list(VARIABLES), variable_name="variable", value_name="forecast"
-        )
-        .drop_nulls("forecast")
-        .with_columns(pl.col("forecast").cast(pl.Float64), pl.col("lead_h").cast(pl.Int16))
-        .join(observations.lazy(), on=["station_id", "valid_time", "variable"])
-    )
     found = []
-    for stratum in (pl.col("run").dt.strftime("%H"), pl.lit("all")):
-        found.append(
-            long.with_columns(stratum.alias("stratum"))
-            .join(required_.lazy(), on=["stratum", "lead_h", "variable", "model"])
-            .filter(
-                pl.len().over("stratum", "run", "station_id", "lead_h", "variable")
-                == pl.col("n_required")
+    # one variable at a time (the fair set is per variable): a third of the memory
+    for variable in VARIABLES:
+        long = (
+            forecasts.lazy()
+            .select(*RUN_INDEX, variable)
+            .unpivot(
+                index=RUN_INDEX, on=[variable], variable_name="variable", value_name="forecast"
             )
-            .drop("n_required")
+            .drop_nulls("forecast")
+            .with_columns(pl.col("forecast").cast(pl.Float64), pl.col("lead_h").cast(pl.Int16))
+            .join(observations.lazy(), on=["station_id", "valid_time", "variable"])
         )
-    return pl.concat(found).collect()
+        for stratum in (pl.col("run").dt.strftime("%H"), pl.lit("all")):
+            found.append(
+                long.with_columns(stratum.alias("stratum"))
+                .join(required_.lazy(), on=["stratum", "lead_h", "variable", "model"])
+                .filter(
+                    pl.len().over("stratum", "run", "station_id", "lead_h", "variable")
+                    == pl.col("n_required")
+                )
+                .drop("n_required")
+                .collect()
+            )
+    return pl.concat(found)
 
 
 def _obs_values(
@@ -458,7 +578,7 @@ def run_lead_scores(
     forecasts: pl.LazyFrame | pl.DataFrame,
     observations: pl.LazyFrame | pl.DataFrame,
     models: list[Model],
-    chunk_runs: int = 24,
+    chunk_runs: int = 6,
 ) -> tuple[pl.DataFrame, dict]:
     """Scores of every model by lead hour on the fair set (``COLUMNS``, region "cz"),
     and facts about the sample: ``models`` (runs, pairs, horizon per run hour),
@@ -474,10 +594,23 @@ def run_lead_scores(
     run_list = sorted(forecasts.select("run").unique().collect()["run"].to_list())
     stations = forecasts.select("station_id").unique().collect()["station_id"].to_list()
     observed = _obs_values(observations, stations)
-    sums, station_sets, used = [], [], []
+    sums, used = [], []
+    # the (group, station) pairs seen so far: a set of ~10 million rows at the end, so
+    # kept without repeats and as categories (a list of the pieces took 15 GB)
+    enums = {
+        "stratum": pl.Enum(["all", *RUN_HOURS]),
+        "model": pl.Enum(sorted(compared["model"])),
+        "variable": pl.Enum(list(VARIABLES)),
+        "station_id": pl.Enum(sorted(stations)),
+    }
+    seen = pl.DataFrame(
+        schema={**{c: enums.get(c, pl.Int16) for c in RUN_KEYS}, "station_id": enums["station_id"]}
+    )
     rain = pl.col("variable") == "precipitation"
     for i in range(0, len(run_list), chunk_runs):
-        chunk = forecasts.filter(pl.col("run").is_in(run_list[i : i + chunk_runs])).collect()
+        # only the columns the pairs need: the runs have ~40 weather columns
+        chunk = forecasts.filter(pl.col("run").is_in(run_list[i : i + chunk_runs]))
+        chunk = chunk.select(*RUN_INDEX, *VARIABLES).collect()
         found = run_pairs(chunk, observed, required_)
         if found.height == 0:
             continue
@@ -488,7 +621,10 @@ def run_lead_scores(
                 *metrics.contingency_counts(THRESHOLD),
             )
         )
-        station_sets.append(found.select(*RUN_KEYS, "station_id").unique())
+        new = found.select(*RUN_KEYS, "station_id").unique()
+        seen = pl.concat(
+            [seen, new.with_columns(pl.col(c).cast(t) for c, t in enums.items())]
+        ).unique()
         used.append(
             found.filter(pl.col("stratum") == "all")
             .group_by("model")
@@ -510,10 +646,9 @@ def run_lead_scores(
         return pl.DataFrame(schema={c: pl.Null for c in COLUMNS}).clear(), info
     totals = pl.concat(sums).group_by(RUN_KEYS).agg(pl.all().sum())
     counted = (
-        pl.concat(station_sets)
-        .unique()
-        .group_by(RUN_KEYS)
+        seen.group_by(RUN_KEYS)
         .agg(pl.col("station_id").n_unique().alias("stations"))
+        .with_columns(pl.col(c).cast(pl.String) for c in ("stratum", "model", "variable"))
     )
     order = {h: i for i, h in enumerate(["all", *RUN_HOURS])}
     table = (
@@ -548,7 +683,7 @@ def run_lead_scores(
     }
     info["first_run"] = per_model["first"].min()
     info["last_run"] = per_model["last"].max()
-    info["stations"] = int(pl.concat(station_sets)["station_id"].n_unique())
+    info["stations"] = int(seen["station_id"].n_unique())
     return table, info
 
 
@@ -761,28 +896,132 @@ def band_required(
     )
 
 
-def _bias_table(training: pl.DataFrame, days: list) -> pl.DataFrame:
+def _bias_table(training: dict, days: list, empty: pl.DataFrame) -> pl.DataFrame:
     """Leakage-free bias for the runs of ``days``: per station, model, variable, band and
     valid hour of day, the mean error over the valid dates ``day - 30 … day - 1`` (all
     observed before any run of ``day`` started); null with fewer than
-    ``BIAS_MIN_DAYS`` such dates."""
+    ``BIAS_MIN_DAYS`` such dates. ``training``: ``{valid date: errors summed per station,
+    model, variable, band and hour}``; ``empty``: such a table without rows."""
     keys = ["station_id", "model", "variable", "band", "hod"]
     found = []
     for day in days:
         lower = day - timedelta(days=BIAS_TRAINING_DAYS)
+        frames = [f for date_, f in training.items() if lower <= date_ < day] or [empty]
         part = (
-            training.filter(pl.col("vdate") >= lower, pl.col("vdate") < day)
+            # a date has each key once: the rows of a key are its dates
+            pl.concat(frames, how="vertical_relaxed")
             .group_by(keys)
-            .agg(
-                pl.col("sum_e").sum(),
-                pl.col("count").sum(),
-                pl.col("vdate").n_unique().alias("dates"),
-            )
+            .agg(pl.col("sum_e").sum(), pl.col("count").sum(), pl.len().alias("dates"))
             .filter(pl.col("dates") >= BIAS_MIN_DAYS)
             .select(*keys, pl.lit(day).alias("day"), (pl.col("sum_e") / pl.col("count")).alias("b"))
         )
         found.append(part)
     return pl.concat(found)
+
+
+def days_of(long: pl.DataFrame) -> list:
+    """The runs' start dates (``day``) in ``long``, sorted."""
+    return sorted(set(long["day"].unique().to_list()))
+
+
+def _band_errors(
+    chunk: pl.DataFrame, variable: str, observed: pl.DataFrame, enums: dict[str, pl.Enum]
+) -> pl.DataFrame:
+    """The pairs of one variable of some runs (``RUN_INDEX`` and ``variable`` columns of
+    ``chunk``) with their observation, band, dates and error."""
+    return (
+        chunk.lazy()
+        .select(*RUN_INDEX, variable)
+        .unpivot(index=RUN_INDEX, on=[variable], variable_name="variable", value_name="forecast")
+        .drop_nulls("forecast")
+        .with_columns(pl.col("forecast").cast(pl.Float64), pl.col("lead_h").cast(pl.Int16))
+        .join(observed.lazy(), on=["station_id", "valid_time", "variable"])
+        .with_columns(
+            *(pl.col(c).cast(enums[c]) for c in ("station_id", "model", "variable")),
+            band_of(pl.col("lead_h")).cast(enums["band"]).alias("band"),
+            pl.col("run").dt.date().alias("day"),
+            pl.col("valid_time").dt.date().alias("vdate"),
+            pl.col("valid_time").dt.hour().cast(pl.Int8).alias("hod"),
+            (pl.col("forecast") - pl.col("observed")).alias("error"),
+        )
+        .collect()
+    )
+
+
+def _band_training(training: dict, long: pl.DataFrame, variable: str, first_day) -> dict:
+    """``training`` (``_bias_table``) of the last ``BIAS_TRAINING_DAYS`` + 3 days before
+    ``first_day`` plus the errors of ``long``. Every pair of a model trains its own bias
+    (fair set or not). One table per valid date, so that adding the errors of some runs
+    copies a few days and not the whole of it."""
+    if variable not in BAND_CORRECTED:
+        return training
+    keys = ["station_id", "model", "variable", "band", "hod"]
+    keep = first_day - timedelta(days=BIAS_TRAINING_DAYS + 3)
+    out = {date_: f for date_, f in training.items() if date_ >= keep}
+    new = long.group_by("vdate", *keys).agg(
+        pl.col("error").sum().alias("sum_e"), pl.len().cast(pl.UInt32).alias("count")
+    )
+    for (date_,), part in new.partition_by("vdate", as_dict=True).items():
+        part = part.drop("vdate")
+        if date_ in out:
+            part = (
+                pl.concat([out[date_], part], how="vertical_relaxed")
+                .group_by(keys)
+                .agg(pl.col("sum_e").sum(), pl.col("count").sum())
+            )
+        out[date_] = part
+    return out
+
+
+def _band_fair(long: pl.DataFrame, required_: pl.DataFrame, bias: pl.DataFrame) -> pl.DataFrame:
+    """The pairs of ``long`` in the fair sets (``required_``, with ``bias`` where every
+    model has one: ``all_bias``)."""
+    return (
+        long.join(required_, on=["lead_h", "variable", "model"])
+        .filter(
+            pl.len().over("set", "run", "station_id", "lead_h", "variable") == pl.col("n_required")
+        )
+        .join(
+            bias,
+            on=["station_id", "model", "variable", "band", "hod", "day"],
+            how="left",
+        )
+        .with_columns(
+            (
+                pl.col("b").count().over("set", "run", "station_id", "lead_h", "variable")
+                == pl.col("n_required")
+            ).alias("all_bias")
+        )
+    )
+
+
+def _band_sums_table(sums: pl.DataFrame, group: list[str]) -> pl.DataFrame:
+    """``sums`` with the keys as strings and the event counts only for precipitation: done
+    for each piece, as one pass over the whole table needed twice its memory."""
+    rain = pl.col("variable") == "precipitation"
+    return sums.with_columns(pl.col(c).cast(pl.String) for c in group[:5]).with_columns(
+        pl.when(rain).then(pl.col(c)).otherwise(None).alias(c)
+        for t in BAND_THRESHOLDS
+        for c in metrics.counts_columns(t)
+    )
+
+
+def _band_group_sums(fair: pl.DataFrame, group: list[str]) -> pl.DataFrame:
+    corrected = (pl.col("error") - pl.col("b")).abs()
+    counts = [e for t in BAND_THRESHOLDS for e in metrics.contingency_counts(t)]
+    return fair.group_by(group).agg(
+        *metrics.error_sums(),
+        pl.col("all_bias").sum().cast(pl.Int64).alias("n_bc"),
+        corrected.filter("all_bias").sum().alias("sum_abs_err_bc"),
+        *counts,
+        pl.col("run")
+        .dt.hour()
+        .replace_strict(RUN_BITS, default=0, return_dtype=pl.UInt8)
+        .unique()
+        .sum()
+        .cast(pl.UInt8)
+        .alias("run_bits"),
+    )
 
 
 def band_sums(
@@ -824,7 +1063,6 @@ def band_sums(
     stations = forecasts.select("station_id").unique().collect()["station_id"].to_list()
     observed = _obs_values(observations, stations, variables)
     group = ["set", "band", "variable", "model", "station_id", "day"]
-    train_keys = ["station_id", "model", "variable", "band", "hod", "vdate"]
     # categories instead of strings: the training errors of ~33 days stay small
     enums = {
         "station_id": pl.Enum(sorted(stations)),
@@ -836,113 +1074,50 @@ def band_sums(
     required_enum = required_.with_columns(
         pl.col(c).cast(enums[c]) for c in ("set", "band", "variable", "model")
     )
-    training = pl.DataFrame(
+    empty_training = pl.DataFrame(
         schema={
             **{c: enums[c] for c in ("station_id", "model", "variable", "band")},
             "hod": pl.Int8,
-            "vdate": pl.Date,
             "sum_e": pl.Float64,
             "count": pl.UInt32,
         }
     )
-    rain = pl.col("variable") == "precipitation"
+    # a variable is compared and bias-corrected on its own (the fair sets, the training
+    # errors), so each is worked through separately: a fraction of the memory
+    training = {v: {} for v in variables}
     sums = []
     for i in range(0, len(run_list), chunk_runs):
         runs_here = run_list[i : i + chunk_runs]
         chunk = forecasts.filter(pl.col("run").is_in(runs_here)).select(*RUN_INDEX, *variables)
-        long = (
-            chunk.unpivot(
-                index=RUN_INDEX, on=variables, variable_name="variable", value_name="forecast"
+        chunk = chunk.collect()
+        pairs_here = 0
+        for variable in variables:
+            long = _band_errors(chunk, variable, observed, enums)
+            if long.height == 0:
+                continue
+            training[variable] = _band_training(
+                training[variable], long, variable, runs_here[0].date()
             )
-            .drop_nulls("forecast")
-            .with_columns(pl.col("forecast").cast(pl.Float64), pl.col("lead_h").cast(pl.Int16))
-            .join(observed.lazy(), on=["station_id", "valid_time", "variable"])
-            .with_columns(
-                *(pl.col(c).cast(enums[c]) for c in ("station_id", "model", "variable")),
-                band_of(pl.col("lead_h")).cast(enums["band"]).alias("band"),
-                pl.col("run").dt.date().alias("day"),
-                pl.col("valid_time").dt.date().alias("vdate"),
-                pl.col("valid_time").dt.hour().cast(pl.Int8).alias("hod"),
-                (pl.col("forecast") - pl.col("observed")).alias("error"),
+            fair = _band_fair(
+                long, required_enum, _bias_table(training[variable], days_of(long), empty_training)
             )
-            .collect()
-        )
-        if long.height == 0:
-            continue
-        # every pair of a model trains its own bias (fair set or not)
-        first_day = runs_here[0].date()
-        training = (
-            pl.concat(
-                [
-                    training.filter(
-                        pl.col("vdate") >= first_day - timedelta(days=BIAS_TRAINING_DAYS + 3)
-                    ),
-                    long.filter(pl.col("variable").is_in(BAND_CORRECTED))
-                    .group_by(train_keys)
-                    .agg(
-                        pl.col("error").sum().alias("sum_e"),
-                        pl.len().cast(pl.UInt32).alias("count"),
-                    ),
-                ],
-                how="vertical_relaxed",
-            )
-            .group_by(train_keys)
-            .agg(pl.col("sum_e").sum(), pl.col("count").sum())
-        )
-        days = sorted(set(long["day"].unique().to_list()))
-        bias = _bias_table(training, days)
-        fair = (
-            long.join(required_enum, on=["lead_h", "variable", "model"])
-            .filter(
-                pl.len().over("set", "run", "station_id", "lead_h", "variable")
-                == pl.col("n_required")
-            )
-            .join(
-                bias,
-                on=["station_id", "model", "variable", "band", "hod", "day"],
-                how="left",
-            )
-            .with_columns(
-                (
-                    pl.col("b").count().over("set", "run", "station_id", "lead_h", "variable")
-                    == pl.col("n_required")
-                ).alias("all_bias")
-            )
-        )
-        corrected = (pl.col("error") - pl.col("b")).abs()
-        counts = [e for t in BAND_THRESHOLDS for e in metrics.contingency_counts(t)]
-        sums.append(
-            fair.group_by(group).agg(
-                *metrics.error_sums(),
-                pl.col("all_bias").sum().cast(pl.Int64).alias("n_bc"),
-                corrected.filter("all_bias").sum().alias("sum_abs_err_bc"),
-                *counts,
-                pl.col("run")
-                .dt.hour()
-                .replace_strict(RUN_BITS, default=0, return_dtype=pl.UInt8)
-                .unique()
-                .sum()
-                .cast(pl.UInt8)
-                .alias("run_bits"),
-            )
-        )
+            sums.append(_band_sums_table(_band_group_sums(fair, group), group))
+            pairs_here += fair.height
         if log:
             done = f"{i + 1}-{i + len(runs_here)} of {len(run_list)}"
-            log(f"bands: runs {done}, {fair.height:,} pairs")
+            log(f"bands: runs {done}, {pairs_here:,} pairs")
     if not sums:
         return pl.DataFrame(), info
-    table = pl.concat(sums).with_columns(pl.col(c).cast(pl.String) for c in group[:5])
-    table = table.with_columns(
-        pl.when(rain).then(pl.col(c)).otherwise(None).alias(c)
-        for t in BAND_THRESHOLDS
-        for c in metrics.counts_columns(t)
-    )
-    return table, info
+    return pl.concat(sums), info
 
 
-def _band_regions(sums: pl.DataFrame, level: str, stations: pl.DataFrame) -> pl.DataFrame:
+def _band_regions(
+    sums: pl.LazyFrame | pl.DataFrame, level: str, stations: pl.DataFrame
+) -> pl.LazyFrame:
     """``sums`` with ``region`` for a level (kraje with at least ``BAND_MIN_STATIONS``
-    stations in a group only)."""
+    stations in a group only). Lazy: a copy of the station-day sums for each level would
+    be gigabytes."""
+    sums = sums.lazy()
     if level == "cz":
         return sums.with_columns(pl.lit("cz").alias("region"))
     if level == "network":
@@ -953,7 +1128,7 @@ def _band_regions(sums: pl.DataFrame, level: str, stations: pl.DataFrame) -> pl.
             .alias("region")
         )
     kraj = stations.select(pl.col("id").alias("station_id"), pl.col("kraj_code").alias("region"))
-    return sums.join(kraj, on="station_id").drop_nulls("region")
+    return sums.join(kraj.lazy(), on="station_id").drop_nulls("region")
 
 
 def band_scores(
@@ -979,7 +1154,7 @@ def band_scores(
             on=groups,
             how="semi",
         )
-        if here.height == 0:
+        if here.select(pl.len()).collect().item() == 0:
             continue
         keys = [*groups, "model"]
         totals = here.group_by(keys).agg(
@@ -993,7 +1168,7 @@ def band_scores(
             .group_by(keys)
             .agg(pl.col("run_bits").bitwise_count_ones().sum().cast(pl.Int64).alias("runs"))
         )
-        table = metrics.continuous_scores(totals.join(runs, on=keys))
+        table = metrics.continuous_scores(totals.join(runs, on=keys).collect())
         for t in BAND_THRESHOLDS:
             table = metrics.categorical_scores(table, t)
         table = table.with_columns(
@@ -1006,6 +1181,7 @@ def band_scores(
             here.group_by([*keys, "day"])
             .agg(metrics.total("sum_abs_err"), metrics.total("n"))
             .sort("day")
+            .collect()
         )
         ranks = []
         for key, part in daily.partition_by(groups, as_dict=True).items():
@@ -1082,19 +1258,22 @@ def band_rankings(
     in the last 90 days, ``runs.coverage``); then its runs are scored again."""
     forecasts = forecasts.lazy()
     whole, info = band_sums(forecasts, observations, models, chunk_runs, log)
-    out = {}
+    # the windows whose fair sets differ from the whole's are scored again from their runs
+    again = {}
     for window, days in BAND_WINDOWS.items():
-        sums, facts = whole, info
-        if days is not None and info["last_run"] is not None:
-            since = info["last_run"] - timedelta(days=days)
-            recent = forecasts.filter(pl.col("run") > since)
-            summary_ = run_summary(recent.filter(pl.col("lead_h").is_between(1, MAX_LEAD_H)))
-            cover = runs_mod.coverage(summary_)
-            kept = summary_.join(cover.filter("covered").select("model"), on="model", how="semi")
-            req = band_required(horizons(kept), models, gust_models(kept))
-            if not req.sort(req.columns).equals(info["required"].sort(req.columns)):
-                sums, facts = band_sums(recent, observations, models, chunk_runs, log)
-        sums = window_sums(sums, days)
+        if days is None or info["last_run"] is None:
+            continue
+        recent = forecasts.filter(pl.col("run") > info["last_run"] - timedelta(days=days))
+        summary_ = run_summary(recent.filter(pl.col("lead_h").is_between(1, MAX_LEAD_H)))
+        cover = runs_mod.coverage(summary_)
+        kept = summary_.join(cover.filter("covered").select("model"), on="model", how="semi")
+        req = band_required(horizons(kept), models, gust_models(kept))
+        if not req.sort(req.columns).equals(info["required"].sort(req.columns)):
+            again[window] = recent
+    out = {}
+
+    def scored(window: str, sums: pl.DataFrame, facts: dict) -> None:
+        sums = window_sums(sums, BAND_WINDOWS[window])
         table = band_scores(sums, stations, resamples) if sums.height else pl.DataFrame()
         facts = {
             **facts,
@@ -1102,7 +1281,15 @@ def band_rankings(
             "last_day": sums["day"].max() if sums.height else None,
         }
         out[window] = (table, facts)
-    return out
+
+    for window in BAND_WINDOWS:
+        if window not in again:
+            scored(window, whole, info)
+    # the sums of two windows (~3 GB each) are not held together
+    del whole
+    for window, recent in again.items():
+        scored(window, *band_sums(recent, observations, models, chunk_runs, log))
+    return {window: out[window] for window in BAND_WINDOWS}
 
 
 def band_default(table: pl.DataFrame) -> str | None:

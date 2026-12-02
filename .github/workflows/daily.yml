@@ -81,13 +81,17 @@ jobs:
       - name: Error by lead hour (all models and ALADIN)
         # optional: a failure here must not fail the daily update
         continue-on-error: true
-        # ~20 min, ~35 when the 90-day window's fair sets differ and its runs are scored again
+        # ~10 min on 4 cores (the 90-day window's runs are scored again when its fair sets
+        # differ), peak ~6 GB: it used to peak at ~17 GB and the 16 GB runner lost
+        # communication with the server (leads, farm and station-fc then never ran).
+        # Measured on the 2026-12-02 data; the runs are scored in pieces (runs, variables)
         timeout-minutes: 60
         run: uv run --frozen mvd leads --github-release --publish
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Event skill for farmers (frost, gusts, 3-hour rain)
         # optional, like the step above; reuses the runs and observations it downloaded
+        # (~1 min, peak ~5 GB)
         continue-on-error: true
         timeout-minutes: 30
         run: uv run --frozen mvd farm --github-release --publish

@@ -547,3 +547,136 @@ def test_window_sums_keeps_the_last_days():
     sums = pl.DataFrame({"day": [DAY0.date() + timedelta(days=k) for k in range(100)]})
     assert leads.window_sums(sums, 90).height == 90
     assert leads.window_sums(sums, None).height == 100
+
+
+# --- pieces of the work give the same results as the whole -------------------------------
+
+
+def _same(a: pl.DataFrame, b: pl.DataFrame, keys: list[str]):
+    """Equal up to the order of the rows and rounding in the last digits."""
+    from polars.testing import assert_frame_equal
+
+    assert_frame_equal(a.sort(keys), b.sort(keys), check_exact=False, rel_tol=1e-9, abs_tol=1e-9)
+
+
+def test_archive_in_chunks_gives_the_same_scores_and_facts(tmp_path):
+    folder = tmp_path / "aladin-2026-10"
+    folder.mkdir()
+    for k in range(5):  # 5 runs, both models; the last run lacks one model
+        run = RUN + timedelta(hours=6 * k)
+        for m in (CZ1, LAMB):
+            if k == 4 and m == LAMB:
+                continue
+            for station in (A, B):
+                frame = archive(
+                    model=m, run=run, station=station, temp=[0, 10.0 + k, 12.0, 13.0 + (m == LAMB)]
+                )
+                name = f"{m}_{run:%Y%m%d%H}.parquet"
+                path = folder / name
+                frame = frame if not path.exists() else pl.concat([pl.read_parquet(path), frame])
+                frame.write_parquet(path)
+    files = leads.archive_files(tmp_path)
+    observed = obs(A, RUN, [10.0] * 40).vstack(obs(B, RUN, [11.0] * 40))
+    stations = pl.DataFrame(
+        {"id": [A, B], "kraj_code": ["CZ010", "CZ020"], "kraj": ["Praha", "Středočeský"]}
+    )
+    whole = leads.pairs(leads.forecast_hours(leads.read_archive(files)), observed)
+    for chunk_runs in (1, 2, 10):
+        totals = leads.LeadTotals(stations)
+        for chunk in leads.pair_chunks(files, observed, chunk_runs):
+            totals.add(chunk)
+        assert totals.pairs == whole.height
+        _same(
+            totals.scores(),
+            leads.lead_scores(whole, stations),
+            ["region", "run_hour", "model", "variable", "lead_h"],
+        )
+        stamp = datetime(2026, 10, 13, tzinfo=UTC)
+        got = leads.document(totals.scores(), totals.facts(), stamp)
+        want = leads.document(leads.lead_scores(whole, stations), whole, stamp)
+        assert {k: v for k, v in got.items() if k != "rows"} == {
+            k: v for k, v in want.items() if k != "rows"
+        }
+    assert want["models"][CZ1]["runs"] == 4  # the run without LAMB is left out
+
+
+def test_run_scores_per_variable_and_chunk_agree_with_a_direct_count():
+    models = [model("m"), model("n")]
+    observed = pl.concat(
+        [
+            obs(A, RUN, [10.0] * 30),
+            obs(A, RUN, [3.0] * 30, "wind_speed_10m"),
+            obs(A, RUN, [0.0, 1.0] * 15, "precipitation"),
+        ]
+    )
+    rows = pl.concat(
+        [
+            single(m, run=RUN + timedelta(hours=6 * k), last=4, temp=10.0 + k + j, rain=0.5 * j)
+            for k in range(4)
+            for j, m in enumerate(("m", "n"))
+        ]
+    )
+    whole, _ = leads.run_lead_scores(rows, observed, models, chunk_runs=100)
+    parts, _ = leads.run_lead_scores(rows, observed, models, chunk_runs=1)
+    keys = ["run_hour", "model", "variable", "lead_h"]
+    _same(whole, parts, keys)
+    rain = whole.filter(
+        pl.col("run_hour") == "all", pl.col("model") == "n", pl.col("variable") == "precipitation"
+    )
+    assert set(rain["lead_h"]) == {1, 2, 3, 4}
+    assert rain["a_0p1"].sum() > 0 and whole.filter(pl.col("variable") == "wind_speed_10m").height
+
+
+def test_band_sums_in_chunks_of_runs_agree():
+    days = 14  # the bias needs 10 earlier valid dates
+    rows = []
+    for k in range(4 * days):
+        run = DAY0 + timedelta(hours=6 * k)
+        rows.append(band_rows("a", run, MAIN, 10.5 + (k % 3) * 0.1, rain={3: 1.0}))
+        rows.append(band_rows("b", run, MAIN, 11.0 - (k % 2) * 0.2, gust=4.0))
+        rows.append(band_rows("c", run, MAIN, 9.7, step=6))
+    rows = pl.concat(rows)
+    observed = band_obs(MAIN, days + 1)
+    models = [model("a"), model("b"), model("c", step=6)]
+    keys = ["set", "band", "variable", "model", "station_id", "day"]
+    whole, _ = leads.band_sums(rows, observed, models, chunk_runs=1000)
+    assert whole["n_bc"].sum() > 0 and set(whole["variable"]) == set(leads.BAND_VARIABLES)
+    for chunk_runs in (1, 3, 8):
+        parts, _ = leads.band_sums(rows, observed, models, chunk_runs=chunk_runs)
+        # a day split between chunks is summed over its pieces
+        sums = [c for c in whole.columns if c not in keys and c != "run_bits"]
+        again = parts.group_by(keys).agg(pl.col(sums).sum(), pl.col("run_bits").bitwise_or())
+        _same(again.fill_null(0), whole.select(again.columns).fill_null(0), keys)
+
+
+def test_band_rankings_score_a_window_again_when_its_fair_set_differs():
+    days = 100  # a model with the last 75 days of runs only: covered in the 90-day window (75 of 90
+    # runs), not in the whole (75 of 100)
+    rows = []
+    for k in range(days):
+        run = DAY0 + timedelta(days=k)
+        rows.append(band_rows("a", run, MAIN, 10.5))
+        rows.append(band_rows("b", run, MAIN, 11.0))
+        if k >= days - 75:
+            rows.append(band_rows("new", run, MAIN, 10.0))
+    stations = pl.DataFrame({"id": [MAIN], "kraj_code": ["CZ010"]})
+    models = [model("a"), model("b"), model("new")]
+    out = leads.band_rankings(
+        pl.concat(rows), band_obs(MAIN, days + 1), models, stations, chunk_runs=5, resamples=20
+    )
+    assert list(out) == ["90d", "all"]
+
+    def members(window):
+        table, _ = out[window]
+        found = table.filter(
+            pl.col("level") == "cz", pl.col("band") == "h1-6", pl.col("set") == "hourly",
+            pl.col("variable") == "temperature_2m",
+        )  # fmt: skip
+        return found
+
+    assert set(members("90d")["model"]) == {"a", "b", "new"}
+    assert set(members("all")["model"]) == {"a", "b"}
+    # the 90-day window scored again: only the days where all three have runs
+    assert members("90d")["days"].max() == 75
+    assert members("all")["days"].max() == days
+    assert members("90d").filter(pl.col("model") == "a")["n"][0] == 75 * 6

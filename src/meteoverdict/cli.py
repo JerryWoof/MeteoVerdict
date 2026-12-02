@@ -700,19 +700,10 @@ def leads_cmd(
         files = leads.archive_files(archive_dir, since)
         obs = partitions.scan_months(data_dir / "obs", since.date(), now.date())
         if files and obs is not None:
-            archive = leads.read_archive(files)
-            pairs = leads.pairs(leads.forecast_hours(archive), obs)
             station_table = pl.read_parquet(stations_path) if stations_path.exists() else None
-            table = leads.lead_scores(pairs, station_table)
-            delays = leads.publication_delays(archive)
-            for path, part in (
-                (out.with_name("leads-aladin.json"), table.filter(pl.col("region") == "cz")),
-                (out.with_name("leads-aladin-kraj.json"), table.filter(pl.col("region") != "cz")),
-            ):
-                doc = leads.document(part, pairs, generated, delays, names)
-                written.append(leads.write(doc, path))
-            lines += ["ALADIN, our archive:", *leads.summary(table)]
-            lines.append(f"{len(files)} archived run files, {pairs.height:,} pairs")
+            paths, delays, found = _aladin_leads(files, obs, station_table, out, generated, names)
+            written += paths
+            lines += found
         single = leads.scan_runs(data_dir / "runs", runs_since, now)
         obs = partitions.scan_months(data_dir / "obs", runs_since.date(), now.date())
         if single is not None and obs is not None:
@@ -736,6 +727,34 @@ def leads_cmd(
     for line in lines:
         typer.echo(line)
     typer.echo(f"→ {', '.join(map(str, written))}")
+
+
+def _aladin_leads(
+    files: list[Path],
+    obs: pl.LazyFrame,
+    stations: pl.DataFrame | None,
+    out: Path,
+    generated: datetime,
+    names: dict[str, str],
+) -> tuple[list[Path], dict, list[str]]:
+    """``leads-aladin.json`` and ``leads-aladin-kraj.json`` beside ``out`` from the archived
+    runs (a few runs at a time: ``leads.pair_chunks``), the publication delays and the lines
+    to print. A function of its own so that the pairs are freed before the next step."""
+    delays = leads.publication_delays(leads.read_archive(files))
+    totals = leads.LeadTotals(stations)
+    for chunk in leads.pair_chunks(files, obs):
+        totals.add(chunk)
+    table, facts = totals.scores(), totals.facts()
+    written = []
+    for path, part in (
+        (out.with_name("leads-aladin.json"), table.filter(pl.col("region") == "cz")),
+        (out.with_name("leads-aladin-kraj.json"), table.filter(pl.col("region") != "cz")),
+    ):
+        doc = leads.document(part, facts, generated, delays, names)
+        written.append(leads.write(doc, path))
+    lines = ["ALADIN, our archive:", *leads.summary(table)]
+    lines.append(f"{len(files)} archived run files, {totals.pairs:,} pairs")
+    return written, delays, lines
 
 
 def _lead_bands(
