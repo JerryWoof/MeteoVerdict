@@ -525,6 +525,9 @@ class Bucket:
 
 #: Points of ECMWF's O1280 reduced Gaussian grid (IFS HRES 9 km)
 O1280_POINTS = 6_599_680
+#: half-width (degrees of latitude) of the band of cells ``Grid.nearest`` scans on an ICON
+#: grid (cells are 2 to 13 km apart: the best of the band is always inside it)
+ICON_BAND_DEG = 0.5
 
 
 class _Identity:
@@ -567,6 +570,9 @@ class Grid:
             self.xyz = np.stack(
                 [np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon), np.sin(lat)], axis=1
             )
+            # cells by latitude: ``nearest`` scans a band instead of every cell
+            self._by_lat = np.argsort(self.cell_lat, kind="stable")
+            self._sorted_lat = self.cell_lat[self._by_lat]
             return
         if shape[0] == 1 and shape[1] == O1280_POINTS:
             self.kind = "o1280"
@@ -602,7 +608,7 @@ class Grid:
             point = np.array(
                 [math.cos(la) * math.cos(lo), math.cos(la) * math.sin(lo), math.sin(la)]
             )
-            return 0, int(np.argmax(self.xyz @ point))
+            return 0, self._nearest_icon(lat, point)
         if self.kind == "o1280":
             ring = int(np.argmin(abs(self.lats - lat)))
             n = int(self.npts[ring])
@@ -610,6 +616,21 @@ class Grid:
             return 0, int(self.offsets[ring] + i)
         x, y = self.fwd.transform(lon, lat)
         return round((y - self.y0) / self.dy), round((x - self.x0) / self.dx)
+
+    def _nearest_icon(self, lat: float, point: np.ndarray) -> int:
+        """The cell with the largest dot product with ``point`` (unit vector), as a scan of all
+        cells gives (the lowest index among equals). Only the cells within ``ICON_BAND_DEG`` of
+        latitude are scanned; the answer stands when the best of them is closer than the band
+        (every cell outside is then farther), else all cells are scanned."""
+        lo = int(np.searchsorted(self._sorted_lat, lat - ICON_BAND_DEG, side="left"))
+        hi = int(np.searchsorted(self._sorted_lat, lat + ICON_BAND_DEG, side="right"))
+        if hi > lo:
+            band = self._by_lat[lo:hi]
+            dots = self.xyz[band] @ point
+            top = float(dots.max())
+            if top >= math.cos(math.radians(ICON_BAND_DEG)):
+                return int(band[dots == top].min())
+        return int(np.argmax(self.xyz @ point))
 
     def around(self, index: tuple[int, int]) -> list[tuple[int, int]]:
         """The 3 x 3 cells around ``index`` within the grid (regular grids)."""
@@ -672,9 +693,11 @@ def _water(height: float) -> bool:
     return math.isnan(height) or height <= -999
 
 
-def _read_heights(reader, cells: list[tuple[int, int]], pool) -> list[float]:
+def _read_heights(
+    reader, cells: list[tuple[int, int]], pool, align: int | None = None
+) -> list[float]:
     """The model surface height of every cell, read by row ``segments``."""
-    parts = segments(cells)
+    parts = segments(cells, align=align)
 
     def read(segment):
         y, first, last = segment
@@ -696,10 +719,22 @@ def _read_point(reader, index: tuple[int, int]) -> np.ndarray:
 SEGMENT_GAP = 64
 
 
+#: ICON's native files are stored in chunks of this many cells (all times): a read of a long
+#: range is one request after the other, so ``segments(align=NATIVE_CHUNK)`` cuts the ranges at
+#: the chunk borders and the pool reads the pieces side by side (ICON-D2 at the 6,258 obce:
+#: 84 s as 287 ranges, 27 s as 609 pieces)
+NATIVE_CHUNK = 400
+
+
+def chunk_align(bucket_model: str) -> int | None:
+    return NATIVE_CHUNK if bucket_model.endswith("_native") else None
+
+
 def segments(
-    indices: Iterable[tuple[int, int]], gap: int = SEGMENT_GAP
+    indices: Iterable[tuple[int, int]], gap: int = SEGMENT_GAP, align: int | None = None
 ) -> list[tuple[int, int, int]]:
-    """``(row, first, last)`` column ranges covering ``indices``, near points merged."""
+    """``(row, first, last)`` column ranges covering ``indices``, near points merged; with
+    ``align`` a range is cut at every multiple of ``align`` (the file's chunk size)."""
     rows: dict[int, list[int]] = {}
     for y, x in set(indices):
         rows.setdefault(y, []).append(x)
@@ -713,6 +748,15 @@ def segments(
                 start = x
             previous = x
         out.append((y, start, previous))
+    if align:
+        cut = []
+        for y, first, last in out:
+            a = first
+            while a <= last:
+                b = min(last, (a // align + 1) * align - 1)
+                cut.append((y, a, b))
+                a = b + 1
+        out = cut
     return out
 
 
@@ -765,13 +809,13 @@ def build_cells(
             elevations: dict[tuple[int, int], float] = {}
             if hsurf is not None:
                 unique = sorted({p[3] for p in points})
-                heights = _read_heights(hsurf, unique, pool)
+                heights = _read_heights(hsurf, unique, pool, chunk_align(bucket_model))
                 elevations = dict(zip(unique, heights, strict=True))
                 # a water cell (HSURF -999): the nearest land cell of the 3 x 3 around it,
                 # as the API does (checked: DMI at Rozkoš, 2026-10-15)
                 wet = [p for p in points if _water(elevations[p[3]]) and grid.kind == "regular"]
                 around = sorted({c for p in wet for c in grid.around(p[3])} - set(elevations))
-                heights = _read_heights(hsurf, around, pool)
+                heights = _read_heights(hsurf, around, pool, chunk_align(bucket_model))
                 elevations |= dict(zip(around, heights, strict=True))
                 for i, (sid, lat, lon, index) in enumerate(points):
                     if (sid, lat, lon, index) not in wet:
@@ -946,7 +990,7 @@ def _read_run(bucket, model, run, stations, cells, pool, readers, extra, max_lea
     jobs = []
     for key in axes:
         mine = [indices[key[0]][sid] for sid in wanted if sid in indices[key[0]]]
-        jobs += [(key, segment) for segment in segments(mine)]
+        jobs += [(key, segment) for segment in segments(mine, align=chunk_align(key[0]))]
     blocks = dict(
         zip(jobs, pool.map(lambda job: _read_segment(readers[job[0]], job[1]), jobs), strict=True)
     )

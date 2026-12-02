@@ -874,3 +874,54 @@ def test_icon_native_grid_nearest_cell():
     assert wrap.nearest(89.9, 120.0) == (0, 2)
     with pytest.raises(ValueError):
         bucket.Grid("x", "ICON Native Grid", (1, 4, 1), (lat, lon))
+
+
+def _icon_grid(n=40_000, seed=1):
+    rng = np.random.default_rng(seed)
+    xyz = rng.normal(size=(n, 3))
+    xyz /= np.linalg.norm(xyz, axis=1)[:, None]  # uniform on the sphere (poles, dateline)
+    lat, lon = np.degrees(np.arcsin(xyz[:, 2])), np.degrees(np.arctan2(xyz[:, 1], xyz[:, 0]))
+    return bucket.Grid("dwd_icon_global_native", "ICON Native Grid", (1, n), (lat, lon)), lat
+
+
+def test_icon_nearest_in_a_latitude_band_is_the_full_scan():
+    grid, cell_lat = _icon_grid()
+    rng = np.random.default_rng(2)
+    points = list(zip(rng.uniform(-90, 90, 300), rng.uniform(-180, 180, 300), strict=True))
+    points += [(90.0, 0.0), (-90.0, 10.0), (89.9, 179.99), (50.0, 180.0), (50.0, -180.0)]
+    # exactly the band's edges: a cell's own latitude +- the band
+    edge = bucket.ICON_BAND_DEG
+    points += [(float(cell_lat[i]) + s * edge, 14.0) for i in (0, 5, 77) for s in (-1, 1)]
+    points += [(float(cell_lat[i]), 20.0) for i in (3, 9)]
+    for lat, lon in points:
+        la, lo = math.radians(lat), math.radians(lon)
+        p = np.array([math.cos(la) * math.cos(lo), math.cos(la) * math.sin(lo), math.sin(la)])
+        assert grid.nearest(lat, lon) == (0, int(np.argmax(grid.xyz @ p))), (lat, lon)
+
+
+def test_icon_nearest_falls_back_to_all_cells_when_the_band_is_empty():
+    lat = np.array([10.0, 11.0, -60.0])
+    grid = bucket.Grid(
+        "dwd_icon_eu_native", "ICON Native Grid", (1, 3), (lat, np.array([0.0, 0.0, 0.0]))
+    )
+    assert grid.nearest(-20.0, 0.0) == (0, 0)  # no cell within 0.5 degrees, 30 degrees to the next
+    assert grid.nearest(10.2, 0.0) == (0, 0)
+
+
+def test_segments_are_cut_at_the_chunk_borders_only_when_asked():
+    cells = [
+        (0, x) for x in (5, 7, 60, 120, 380, 410, 1000, 1010)
+    ]  # 5..120 and 380..410 are 260 apart
+    assert bucket.segments(cells) == [(0, 5, 120), (0, 380, 410), (0, 1000, 1010)]
+    assert bucket.segments(cells, align=400) == [
+        (0, 5, 120),
+        (0, 380, 399),
+        (0, 400, 410),
+        (0, 1000, 1010),
+    ]
+    assert (
+        bucket.chunk_align("dwd_icon_d2_native") == 400
+        and bucket.chunk_align("dwd_icon_d2") is None
+    )
+    covered = {x for _, a, b in bucket.segments(cells, align=400) for x in range(a, b + 1)}
+    assert {x for _, x in cells} <= covered
