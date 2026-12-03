@@ -48,6 +48,23 @@ def historical_meta1_url() -> str:
     return f"{BASE_URL}/{HISTORICAL_META1}"
 
 
+def _repair_header(columns: list[str], values: list[list[Any]]) -> list[str]:
+    """Since 2026-12 recent monthly/pentadic files carry YEAR and MONTH values right
+    after ELEMENT while the header still omits them; insert the two names there.
+
+    Only when every row has exactly two extra values; anything else stays an error.
+    """
+    if (
+        values
+        and "YEAR" not in columns
+        and "ELEMENT" in columns
+        and all(len(row) == len(columns) + 2 for row in values)
+    ):
+        at = columns.index("ELEMENT") + 1
+        return [*columns[:at], "YEAR", "MONTH", *columns[at:]]
+    return columns
+
+
 def parse_collection(doc: dict[str, Any]) -> pl.DataFrame:
     """Turn a ČHMÚ JSON document into a DataFrame with the header's column names.
 
@@ -59,6 +76,7 @@ def parse_collection(doc: dict[str, Any]) -> pl.DataFrame:
         values = collection["values"]
     except (KeyError, TypeError, AttributeError) as exc:
         raise ChmiFormatError(f"not a ČHMÚ DataCollection: missing {exc}") from exc
+    columns = _repair_header(columns, values)
     for i, row in enumerate(values):
         if len(row) != len(columns):
             raise ChmiFormatError(f"row {i} has {len(row)} values, header has {len(columns)}")
