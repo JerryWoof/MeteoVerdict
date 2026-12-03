@@ -71,11 +71,14 @@ jobs:
             exit 0
           fi
           git commit -m "data: daily update $(date -u +%F)"
-          # main may have moved during the run (a merge): rebase onto it and try again
+          # main may have moved during the run (a merge, or an earlier Daily run of the same
+          # day that committed these two files too): rebase onto it and try again. The files
+          # are regenerated whole, so on a conflict this run's newer copy wins (-X theirs
+          # means the commit being replayed during a rebase)
           for attempt in 1 2 3; do
             if git push; then exit 0; fi
             sleep $((attempt * 10))
-            git pull --rebase --quiet origin main
+            git pull --rebase -X theirs --quiet origin main
           done
           exit 1
       - name: Error by lead hour (all models and ALADIN)
