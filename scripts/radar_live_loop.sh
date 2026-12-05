@@ -7,7 +7,10 @@
 # Environment: GH_TOKEN (contents: write, actions: write), GITHUB_REPOSITORY; optional
 # LOOP_MINUTES (default 340), EVERY_MINUTES (5),
 # OFFSET_SECONDS (60: ČHMÚ publishes a composite within a minute after its time),
-# HOURS (24), SATELLITE_HOURS (24), HANDOVER (1: dispatch the next loop; 0: do not).
+# HOURS (24), SATELLITE_HOURS (24), HANDOVER (1: dispatch the next loop; 0: do not),
+# ROUND_TIMEOUT (900 s) and PUSH_TIMEOUT (180 s): a hung download or push is killed and
+# the next round tries again (on 2026-12-05 one hung round froze the loop for ~40 min
+# until it was cancelled by hand).
 # See docs/data-sources.md#live-loop.
 set -uo pipefail
 
@@ -17,6 +20,8 @@ OFFSET=${OFFSET_SECONDS:-60}
 HOURS=${HOURS:-24}
 SATELLITE_HOURS=${SATELLITE_HOURS:-24}
 HANDOVER=${HANDOVER:-1}
+ROUND_TIMEOUT=${ROUND_TIMEOUT:-900}
+PUSH_TIMEOUT=${PUSH_TIMEOUT:-180}
 remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
 start=$(date +%s)
 end=$(( start + LOOP_MINUTES * 60 ))
@@ -41,7 +46,7 @@ publish() {
     git add -A
     git commit --quiet -m "radar: live frames $(date -u +%Y-%m-%dT%H:%MZ)" || exit 0
     git branch --quiet -M radar-live
-    git push --quiet --force origin radar-live
+    timeout -k 10 "$PUSH_TIMEOUT" git push --quiet --force origin radar-live
   )
 }
 
@@ -50,7 +55,7 @@ round=0
 while :; do
   round=$(( round + 1 ))
   t0=$(date +%s)
-  if uv run --frozen mvd radar-live --dir live --cache cache --hours "$HOURS" \
+  if timeout -k 30 "$ROUND_TIMEOUT" uv run --frozen mvd radar-live --dir live --cache cache --hours "$HOURS" \
       --satellite-hours "$SATELLITE_HOURS"; then
     if publish; then
       echo "round $round published after $(( $(date +%s) - t0 )) s ($(du -sh --exclude=.git live | cut -f1))"
