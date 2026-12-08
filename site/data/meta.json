@@ -1,18 +1,18 @@
 {
- "generated": "2026-12-07T17:42:50+00:00",
- "as_of": "2026-12-06",
+ "generated": "2026-12-08T06:01:30+00:00",
+ "as_of": "2026-12-07",
  "windows": {
   "90d": {
-   "from": "2026-09-08",
-   "to": "2026-12-06"
+   "from": "2026-09-09",
+   "to": "2026-12-07"
   },
   "all": {
    "from": "2026-05-01",
-   "to": "2026-12-06"
+   "to": "2026-12-07"
   },
   "djf": {
    "from": "2026-12-01",
-   "to": "2026-12-06"
+   "to": "2026-12-07"
   },
   "jja": {
    "from": "2026-06-01",
@@ -24,7 +24,7 @@
   },
   "season": {
    "from": "2026-12-01",
-   "to": "2026-12-06"
+   "to": "2026-12-07"
   },
   "son": {
    "from": "2026-09-01",
@@ -99,8 +99,8 @@
  "short_record": {
   "90d": {
    "geosphere_arome_austria": {
-    "coverage": 0.667,
-    "days": 60,
+    "coverage": 0.656,
+    "days": 59,
     "variables": [
      "precipitation_24h",
      "precipitation_daily",
@@ -118,8 +118,8 @@
   },
   "all": {
    "chmi_aladin_central_europe_2km": {
-    "coverage": 0.765,
-    "days": 161,
+    "coverage": 0.766,
+    "days": 162,
     "variables": [
      "precipitation_24h",
      "precipitation_daily",
@@ -135,8 +135,8 @@
     ]
    },
    "chmi_aladin_cz_1km": {
-    "coverage": 0.765,
-    "days": 161,
+    "coverage": 0.766,
+    "days": 162,
     "variables": [
      "precipitation_24h",
      "precipitation_daily",
@@ -152,7 +152,7 @@
     ]
    },
    "geosphere_arome_austria": {
-    "coverage": 0.745,
+    "coverage": 0.742,
     "days": 144,
     "variables": [
      "precipitation_24h",
@@ -160,16 +160,16 @@
     ]
    },
    "meteofrance_arpege_europe": {
-    "coverage": 0.562,
-    "days": 117,
+    "coverage": 0.564,
+    "days": 118,
     "variables": [
      "wind_speed_10m",
      "wind_speed_10m_hourly"
     ]
    },
    "meteofrance_arpege_world": {
-    "coverage": 0.562,
-    "days": 117,
+    "coverage": 0.564,
+    "days": 118,
     "variables": [
      "wind_speed_10m",
      "wind_speed_10m_hourly"
@@ -186,7 +186,7 @@
   },
   "djf": {
    "cma_grapes_global": {
-    "coverage": 0.5,
+    "coverage": 0.429,
     "days": 3,
     "variables": [
      "precipitation_24h",
@@ -228,8 +228,8 @@
     ]
    },
    "jma_gsm": {
-    "coverage": 0.667,
-    "days": 3,
+    "coverage": 0.714,
+    "days": 4,
     "variables": [
      "precipitation_24h",
      "precipitation_daily",
@@ -352,7 +352,7 @@
   },
   "season": {
    "cma_grapes_global": {
-    "coverage": 0.5,
+    "coverage": 0.429,
     "days": 3,
     "variables": [
      "precipitation_24h",
@@ -394,8 +394,8 @@
     ]
    },
    "jma_gsm": {
-    "coverage": 0.667,
-    "days": 3,
+    "coverage": 0.714,
+    "days": 4,
     "variables": [
      "precipitation_24h",
      "precipitation_daily",
@@ -440,7 +440,7 @@
   },
   "single_runs": {
    "from": "2026-10-18",
-   "to": "2026-12-06"
+   "to": "2026-12-07"
   }
  }
 }
