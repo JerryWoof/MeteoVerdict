@@ -13,6 +13,7 @@ historical file are kept as inactive if their last period ended on or after
 
 from __future__ import annotations
 
+import sys
 from datetime import date
 from pathlib import Path
 
@@ -115,11 +116,34 @@ def fetch_station_tables(client: httpx.Client, today: date) -> tuple[pl.DataFram
     """Download the current and historical ``meta1`` tables.
 
     Today's current list is created shortly after midnight UTC, so fall back to
-    yesterday's when it is not there yet.
+    yesterday's when it is not there yet. When neither is published (ČHMÚ stopped
+    publishing ``meta1`` on 2026-12-08 while ``meta2`` kept coming), the stations whose
+    historical period is still open stand in for the current list.
     """
-    current = fetch_current_meta(client, 1, today)
+    try:
+        current = fetch_current_meta(client, 1, today)
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code != 404:
+            raise
+        current = None
     historical = parse_collection(_get_json(client, historical_meta1_url()))
+    if current is None:
+        current = open_periods(historical)
+        if current.is_empty():
+            raise ChmiFormatError("no current meta1 and no open historical periods")
+        print(
+            f"mvd stations: no current meta1 for {today} or the day before; "
+            f"using {current.height} open periods of the historical meta1",
+            file=sys.stderr,
+        )
     return current, historical
+
+
+def open_periods(historical: pl.DataFrame) -> pl.DataFrame:
+    """Rows of the historical ``meta1`` whose period has not ended (END_DATE 3999-12-31)."""
+    if "END_DATE" not in historical.columns:
+        raise ChmiFormatError("historical meta1 needs END_DATE")
+    return historical.filter(pl.col("END_DATE").str.starts_with("3999"))
 
 
 def write_stations(stations: pl.DataFrame, path: Path) -> None:

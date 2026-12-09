@@ -153,6 +153,21 @@ def test_fetch_falls_back_to_yesterdays_current_list():
     assert "END_DATE" in historical.columns
 
 
+def test_fetch_uses_open_historical_periods_without_current_list():
+    client, seen = mock_client({"historical/metadata/meta1.json": fixture("meta1-historical.json")})
+    current, historical = fetch_station_tables(client, date(2026, 12, 9))
+    assert [p.rsplit("/", 1)[1] for p in seen] == [
+        "meta1-20261209.json",
+        "meta1-20261208.json",
+        "meta1.json",
+    ]
+    assert current["WSI"].to_list() == ["0-20000-0-04030", "0-20000-0-11406", "0-20000-0-11520"]
+    table = build_stations(current, historical)
+    assert table["active"].all()
+    assert table["id"].to_list() == ["0-20000-0-11406", "0-20000-0-11520"]
+    assert table.filter(pl.col("id") == "0-20000-0-11406")["elevation"].item() == 483.0
+
+
 def test_fetch_does_not_hide_server_errors():
     client = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(503)))
     with pytest.raises(httpx.HTTPStatusError):
