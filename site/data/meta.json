@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-14T06:07:46+00:00",
+ "generated": "2026-12-14T23:19:47+00:00",
  "as_of": "2026-12-13",
  "windows": {
   "90d": {
@@ -119,7 +119,7 @@
   "all": {
    "chmi_aladin_central_europe_2km": {
     "coverage": 0.727,
-    "days": 169,
+    "days": 173,
     "variables": [
      "precipitation_24h",
      "precipitation_daily",
@@ -136,7 +136,7 @@
    },
    "chmi_aladin_cz_1km": {
     "coverage": 0.727,
-    "days": 169,
+    "days": 173,
     "variables": [
      "precipitation_24h",
      "precipitation_daily",
@@ -183,7 +183,7 @@
     ]
    },
    "ncep_aigfs025": {
-    "coverage": 0.728,
+    "coverage": 0.697,
     "days": 162,
     "variables": [
      "precipitation_24h",
@@ -192,7 +192,7 @@
    },
    "ukmo_global_deterministic_10km": {
     "coverage": 0.798,
-    "days": 180,
+    "days": 183,
     "variables": [
      "temperature_2m_00utc",
      "temperature_2m_06utc",
@@ -216,33 +216,6 @@
      "temperature_2m_hourly",
      "wind_speed_10m",
      "wind_speed_10m_hourly"
-    ]
-   },
-   "dwd_icon": {
-    "coverage": 0.778,
-    "days": 9,
-    "variables": [
-     "precipitation_24h",
-     "precipitation_daily",
-     "temperature_max"
-    ]
-   },
-   "dwd_icon_eu": {
-    "coverage": 0.778,
-    "days": 7,
-    "variables": [
-     "precipitation_24h",
-     "precipitation_daily"
-    ]
-   },
-   "jma_gsm": {
-    "coverage": 0.769,
-    "days": 9,
-    "variables": [
-     "precipitation_24h",
-     "precipitation_daily",
-     "temperature_2m_00utc",
-     "temperature_2m_06utc"
     ]
    }
   },
@@ -398,33 +371,6 @@
      "wind_speed_10m",
      "wind_speed_10m_hourly"
     ]
-   },
-   "dwd_icon": {
-    "coverage": 0.778,
-    "days": 9,
-    "variables": [
-     "precipitation_24h",
-     "precipitation_daily",
-     "temperature_max"
-    ]
-   },
-   "dwd_icon_eu": {
-    "coverage": 0.778,
-    "days": 7,
-    "variables": [
-     "precipitation_24h",
-     "precipitation_daily"
-    ]
-   },
-   "jma_gsm": {
-    "coverage": 0.769,
-    "days": 9,
-    "variables": [
-     "precipitation_24h",
-     "precipitation_daily",
-     "temperature_2m_00utc",
-     "temperature_2m_06utc"
-    ]
    }
   },
   "son": {
@@ -459,7 +405,7 @@
  "sources": {
   "previous_runs": {
    "from": "2026-04-20",
-   "to": "2026-11-29"
+   "to": "2026-12-13"
   },
   "single_runs": {
    "from": "2026-10-18",
