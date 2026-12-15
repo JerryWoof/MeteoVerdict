@@ -1,18 +1,18 @@
 {
- "generated": "2026-12-14T23:19:47+00:00",
- "as_of": "2026-12-13",
+ "generated": "2026-12-15T06:00:28+00:00",
+ "as_of": "2026-12-14",
  "windows": {
   "90d": {
-   "from": "2026-09-15",
-   "to": "2026-12-13"
+   "from": "2026-09-16",
+   "to": "2026-12-14"
   },
   "all": {
    "from": "2026-04-20",
-   "to": "2026-12-13"
+   "to": "2026-12-14"
   },
   "djf": {
    "from": "2026-12-01",
-   "to": "2026-12-13"
+   "to": "2026-12-14"
   },
   "jja": {
    "from": "2026-06-01",
@@ -24,7 +24,7 @@
   },
   "season": {
    "from": "2026-12-01",
-   "to": "2026-12-13"
+   "to": "2026-12-14"
   },
   "son": {
    "from": "2026-09-01",
@@ -99,8 +99,8 @@
  "short_record": {
   "90d": {
    "geosphere_arome_austria": {
-    "coverage": 0.605,
-    "days": 53,
+    "coverage": 0.6,
+    "days": 52,
     "variables": [
      "precipitation_24h",
      "precipitation_daily",
@@ -118,7 +118,7 @@
   },
   "all": {
    "chmi_aladin_central_europe_2km": {
-    "coverage": 0.727,
+    "coverage": 0.728,
     "days": 173,
     "variables": [
      "precipitation_24h",
@@ -135,7 +135,7 @@
     ]
    },
    "chmi_aladin_cz_1km": {
-    "coverage": 0.727,
+    "coverage": 0.728,
     "days": 173,
     "variables": [
      "precipitation_24h",
@@ -152,7 +152,7 @@
     ]
    },
    "geosphere_arome_austria": {
-    "coverage": 0.79,
+    "coverage": 0.787,
     "days": 158,
     "variables": [
      "precipitation_24h",
@@ -167,16 +167,16 @@
     ]
    },
    "meteofrance_arpege_europe": {
-    "coverage": 0.542,
-    "days": 124,
+    "coverage": 0.544,
+    "days": 125,
     "variables": [
      "wind_speed_10m",
      "wind_speed_10m_hourly"
     ]
    },
    "meteofrance_arpege_world": {
-    "coverage": 0.542,
-    "days": 124,
+    "coverage": 0.544,
+    "days": 125,
     "variables": [
      "wind_speed_10m",
      "wind_speed_10m_hourly"
@@ -191,7 +191,7 @@
     ]
    },
    "ukmo_global_deterministic_10km": {
-    "coverage": 0.798,
+    "coverage": 0.799,
     "days": 183,
     "variables": [
      "temperature_2m_00utc",
@@ -203,8 +203,8 @@
   },
   "djf": {
    "cma_grapes_global": {
-    "coverage": 0.692,
-    "days": 9,
+    "coverage": 0.714,
+    "days": 10,
     "variables": [
      "precipitation_24h",
      "precipitation_daily",
@@ -357,8 +357,8 @@
   },
   "season": {
    "cma_grapes_global": {
-    "coverage": 0.692,
-    "days": 9,
+    "coverage": 0.714,
+    "days": 10,
     "variables": [
      "precipitation_24h",
      "precipitation_daily",
@@ -409,7 +409,7 @@
   },
   "single_runs": {
    "from": "2026-10-18",
-   "to": "2026-12-13"
+   "to": "2026-12-14"
   }
  }
 }
