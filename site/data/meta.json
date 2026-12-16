@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-16T05:58:17+00:00",
+ "generated": "2026-12-16T16:50:31+00:00",
  "as_of": "2026-12-15",
  "windows": {
   "90d": {
@@ -7,7 +7,7 @@
    "to": "2026-12-15"
   },
   "all": {
-   "from": "2026-04-20",
+   "from": "2026-04-01",
    "to": "2026-12-15"
   },
   "djf": {
@@ -19,7 +19,7 @@
    "to": "2026-08-31"
   },
   "mam": {
-   "from": "2026-04-20",
+   "from": "2026-04-01",
    "to": "2026-05-31"
   },
   "season": {
@@ -118,7 +118,7 @@
   },
   "all": {
    "chmi_aladin_central_europe_2km": {
-    "coverage": 0.729,
+    "coverage": 0.689,
     "days": 175,
     "variables": [
      "precipitation_24h",
@@ -135,7 +135,7 @@
     ]
    },
    "chmi_aladin_cz_1km": {
-    "coverage": 0.729,
+    "coverage": 0.689,
     "days": 175,
     "variables": [
      "precipitation_24h",
@@ -152,8 +152,8 @@
     ]
    },
    "geosphere_arome_austria": {
-    "coverage": 0.783,
-    "days": 158,
+    "coverage": 0.787,
+    "days": 163,
     "variables": [
      "precipitation_24h",
      "precipitation_daily",
@@ -167,7 +167,7 @@
     ]
    },
    "meteofrance_arpege_europe": {
-    "coverage": 0.546,
+    "coverage": 0.516,
     "days": 127,
     "variables": [
      "wind_speed_10m",
@@ -175,7 +175,7 @@
     ]
    },
    "meteofrance_arpege_world": {
-    "coverage": 0.546,
+    "coverage": 0.516,
     "days": 127,
     "variables": [
      "wind_speed_10m",
@@ -183,15 +183,17 @@
     ]
    },
    "ncep_aigfs025": {
-    "coverage": 0.739,
-    "days": 172,
+    "coverage": 0.76,
+    "days": 182,
     "variables": [
      "precipitation_24h",
-     "precipitation_daily"
+     "precipitation_daily",
+     "wind_speed_10m",
+     "wind_speed_10m_hourly"
     ]
    },
    "ukmo_global_deterministic_10km": {
-    "coverage": 0.792,
+    "coverage": 0.795,
     "days": 183,
     "variables": [
      "temperature_2m_06utc",
@@ -280,9 +282,17 @@
    }
   },
   "mam": {
+   "cma_grapes_global": {
+    "coverage": 0.754,
+    "days": 46,
+    "variables": [
+     "precipitation_24h",
+     "precipitation_daily"
+    ]
+   },
    "ecmwf_aifs025_single": {
-    "coverage": 0.738,
-    "days": 31,
+    "coverage": 0.77,
+    "days": 47,
     "variables": [
      "precipitation_24h",
      "precipitation_daily",
@@ -295,8 +305,8 @@
     ]
    },
    "ecmwf_ifs": {
-    "coverage": 0.762,
-    "days": 32,
+    "coverage": 0.696,
+    "days": 38,
     "variables": [
      "precipitation_24h",
      "precipitation_daily",
@@ -305,8 +315,8 @@
     ]
    },
    "geosphere_arome_austria": {
-    "coverage": 0.69,
-    "days": 29,
+    "coverage": 0.732,
+    "days": 37,
     "variables": [
      "precipitation_24h",
      "precipitation_daily",
@@ -319,9 +329,23 @@
      "temperature_max"
     ]
    },
+   "jma_gsm": {
+    "coverage": 0.77,
+    "days": 45,
+    "variables": [
+     "precipitation_24h",
+     "precipitation_daily",
+     "temperature_2m",
+     "temperature_2m_00utc",
+     "temperature_2m_06utc",
+     "temperature_2m_12utc",
+     "temperature_2m_18utc",
+     "temperature_2m_hourly"
+    ]
+   },
    "ncep_aigfs025": {
-    "coverage": 0.69,
-    "days": 29,
+    "coverage": 0.732,
+    "days": 36,
     "variables": [
      "precipitation_24h",
      "precipitation_daily",
@@ -336,8 +360,8 @@
     ]
    },
    "ukmo_global_deterministic_10km": {
-    "coverage": 0.786,
-    "days": 33,
+    "coverage": 0.75,
+    "days": 37,
     "variables": [
      "precipitation_24h",
      "precipitation_daily",
@@ -402,7 +426,7 @@
  "attribution": "Observations: ČHMÚ (opendata.chmi.cz, CC BY 4.0). Forecasts: Open-Meteo.com (CC BY 4.0) from DWD, ECMWF, NOAA, Météo-France, GeoSphere Austria, KNMI, DMI, ČHMÚ, Environment and Climate Change Canada, the Japan Meteorological Agency, the China Meteorological Administration and the UK Met Office (CC BY-SA 4.0). Boundaries: ČÚZK (CC BY 4.0).",
  "sources": {
   "previous_runs": {
-   "from": "2026-04-20",
+   "from": "2026-04-01",
    "to": "2026-12-13"
   },
   "single_runs": {
