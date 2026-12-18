@@ -1,18 +1,18 @@
 {
- "generated": "2026-12-17T12:15:11+00:00",
- "as_of": "2026-12-16",
+ "generated": "2026-12-18T06:05:46+00:00",
+ "as_of": "2026-12-17",
  "windows": {
   "90d": {
-   "from": "2026-09-18",
-   "to": "2026-12-16"
+   "from": "2026-09-19",
+   "to": "2026-12-17"
   },
   "all": {
    "from": "2026-04-01",
-   "to": "2026-12-16"
+   "to": "2026-12-17"
   },
   "djf": {
    "from": "2026-12-01",
-   "to": "2026-12-16"
+   "to": "2026-12-17"
   },
   "jja": {
    "from": "2026-06-01",
@@ -24,7 +24,7 @@
   },
   "season": {
    "from": "2026-12-01",
-   "to": "2026-12-16"
+   "to": "2026-12-17"
   },
   "son": {
    "from": "2026-09-01",
@@ -99,8 +99,8 @@
  "short_record": {
   "90d": {
    "geosphere_arome_austria": {
-    "coverage": 0.59,
-    "days": 50,
+    "coverage": 0.585,
+    "days": 49,
     "variables": [
      "precipitation_24h",
      "precipitation_daily",
@@ -118,8 +118,8 @@
   },
   "all": {
    "chmi_aladin_central_europe_2km": {
-    "coverage": 0.69,
-    "days": 176,
+    "coverage": 0.691,
+    "days": 177,
     "variables": [
      "precipitation_24h",
      "precipitation_daily",
@@ -135,8 +135,8 @@
     ]
    },
    "chmi_aladin_cz_1km": {
-    "coverage": 0.69,
-    "days": 176,
+    "coverage": 0.691,
+    "days": 177,
     "variables": [
      "precipitation_24h",
      "precipitation_daily",
@@ -152,7 +152,7 @@
     ]
    },
    "geosphere_arome_austria": {
-    "coverage": 0.784,
+    "coverage": 0.781,
     "days": 163,
     "variables": [
      "precipitation_24h",
@@ -167,24 +167,24 @@
     ]
    },
    "meteofrance_arpege_europe": {
-    "coverage": 0.518,
-    "days": 128,
+    "coverage": 0.52,
+    "days": 129,
     "variables": [
      "wind_speed_10m",
      "wind_speed_10m_hourly"
     ]
    },
    "meteofrance_arpege_world": {
-    "coverage": 0.518,
-    "days": 128,
+    "coverage": 0.52,
+    "days": 129,
     "variables": [
      "wind_speed_10m",
      "wind_speed_10m_hourly"
     ]
    },
    "ncep_aigfs025": {
-    "coverage": 0.761,
-    "days": 183,
+    "coverage": 0.762,
+    "days": 184,
     "variables": [
      "precipitation_24h",
      "precipitation_daily",
@@ -193,7 +193,7 @@
     ]
    },
    "ukmo_global_deterministic_10km": {
-    "coverage": 0.792,
+    "coverage": 0.789,
     "days": 183,
     "variables": [
      "temperature_2m_06utc",
@@ -204,7 +204,7 @@
   "djf": {
    "cma_grapes_global": {
     "coverage": 0.778,
-    "days": 12,
+    "days": 13,
     "variables": [
      "precipitation_24h",
      "precipitation_daily",
@@ -216,6 +216,44 @@
      "temperature_2m_hourly",
      "wind_speed_10m",
      "wind_speed_10m_hourly"
+    ]
+   },
+   "dmi_harmonie_arome_europe": {
+    "coverage": 0.765,
+    "days": 13,
+    "variables": [
+     "temperature_max"
+    ]
+   },
+   "dwd_icon_d2": {
+    "coverage": 0.765,
+    "days": 13,
+    "variables": [
+     "temperature_max"
+    ]
+   },
+   "gem_global": {
+    "coverage": 0.765,
+    "days": 13,
+    "variables": [
+     "temperature_2m_06utc",
+     "temperature_2m_18utc"
+    ]
+   },
+   "knmi_harmonie_arome_europe": {
+    "coverage": 0.765,
+    "days": 13,
+    "variables": [
+     "temperature_max"
+    ]
+   },
+   "ukmo_global_deterministic_10km": {
+    "coverage": 0.765,
+    "days": 13,
+    "variables": [
+     "temperature_2m_06utc",
+     "temperature_2m_18utc",
+     "temperature_max"
     ]
    }
   },
@@ -380,7 +418,7 @@
   "season": {
    "cma_grapes_global": {
     "coverage": 0.778,
-    "days": 12,
+    "days": 13,
     "variables": [
      "precipitation_24h",
      "precipitation_daily",
@@ -392,6 +430,44 @@
      "temperature_2m_hourly",
      "wind_speed_10m",
      "wind_speed_10m_hourly"
+    ]
+   },
+   "dmi_harmonie_arome_europe": {
+    "coverage": 0.765,
+    "days": 13,
+    "variables": [
+     "temperature_max"
+    ]
+   },
+   "dwd_icon_d2": {
+    "coverage": 0.765,
+    "days": 13,
+    "variables": [
+     "temperature_max"
+    ]
+   },
+   "gem_global": {
+    "coverage": 0.765,
+    "days": 13,
+    "variables": [
+     "temperature_2m_06utc",
+     "temperature_2m_18utc"
+    ]
+   },
+   "knmi_harmonie_arome_europe": {
+    "coverage": 0.765,
+    "days": 13,
+    "variables": [
+     "temperature_max"
+    ]
+   },
+   "ukmo_global_deterministic_10km": {
+    "coverage": 0.765,
+    "days": 13,
+    "variables": [
+     "temperature_2m_06utc",
+     "temperature_2m_18utc",
+     "temperature_max"
     ]
    }
   },
@@ -431,7 +507,7 @@
   },
   "single_runs": {
    "from": "2026-10-18",
-   "to": "2026-12-16"
+   "to": "2026-12-17"
   }
  }
 }
