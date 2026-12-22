@@ -18,6 +18,7 @@ import { chmiNotice, dayLabel, gustOver, gustOverText, parseOutlook, rowFor, sun
 import { AI_FILES, aiPath, aiText } from "./ai-source.js";
 import { AI_MODEL, loadAi, withAi } from "./ai-model.js";
 import { dayWindDirection, extraDisplay, extraFor } from "./ai-extra.js";
+import { noNegativeZero } from "./num.js";
 
 // ?source=ai: MeteoVerdict AI's forecast (the AI forecast tab's detail, ai-source.js): its
 // own outlook.json and obce files, "MeteoVerdict AI" wherever ours is named, no weights
@@ -70,7 +71,7 @@ function timeTick(date, narrow = false) {
 
 // in the page language: "7,4" in Czech
 const fmt = (v, digits = 1) =>
-  v == null ? "–" : v.toLocaleString(document.documentElement.lang || "en", { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false });
+  v == null ? "–" : noNegativeZero(v, digits).toLocaleString(document.documentElement.lang || "en", { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false });
 
 // sunrise and sunset as on the forecast map: the glyphs with the local times
 function sunCell(sun) {
@@ -254,7 +255,7 @@ function chart(forecast, combined, table, variable, colors, names, nights, selec
 
 // "−1,4 / +1,2 °C": the 80 % range as offsets from our forecast
 function offsetText(lo, hi) {
-  const one = (v) => `${v < 0 ? "−" : "+"}${Math.abs(v).toLocaleString(document.documentElement.lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}`;
+  const one = (v) => `${noNegativeZero(v, 1) < 0 ? "−" : "+"}${Math.abs(v).toLocaleString(document.documentElement.lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}`;
   return `${one(lo)} / ${one(hi)} °C (80 %)`;
 }
 

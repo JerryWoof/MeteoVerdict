@@ -2,6 +2,7 @@
 // with each forecast run): per okres, day and part of day the combined forecast.
 
 import { records } from "./data.js";
+import { noNegativeZero } from "./num.js";
 import { BEYOND, NEUTRAL, RAMPS, colorFor, rampKey } from "./palette.js";
 
 /** Whether the part's corrected gust reaches MeteoVerdict's threshold (outlook files from
@@ -100,7 +101,7 @@ export function valueFor(row, layer, part) {
 
 /** "1.2" with one decimal, in the page language ("1,2" in Czech; English without a page). */
 const oneDecimal = (v) =>
-  v.toLocaleString(globalThis.document?.documentElement.lang || "en", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  noNegativeZero(v, 1).toLocaleString(globalThis.document?.documentElement.lang || "en", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 /**
  * Text next to the symbol on the map: "12°", "60 %", "4 m/s"; a single model's rain

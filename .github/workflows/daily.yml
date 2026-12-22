@@ -24,8 +24,36 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  gate:
+    # An external server dispatches this workflow at 06:30 Prague time; the schedule, which GitHub
+    # starts hours late, is only the backup and does nothing after a successful run today.
+    # If the question fails, the update runs.
+    name: Needed today?
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=true
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            done_today=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow daily.yml \
+              --created "$(date -u +%F)" --status success --json databaseId --jq length) || done_today=0
+            if [ "${done_today:-0}" -gt 0 ]; then
+              run=false
+              echo "::notice::Daily already succeeded today; skipping the scheduled backup run."
+            fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
   daily:
     name: Daily update
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -82,6 +110,7 @@ jobs:
           done
           exit 1
       - name: Error by lead hour (all models and ALADIN)
+        id: leads
         # optional: a failure here must not fail the daily update
         continue-on-error: true
         # ~10 min on 4 cores (the 90-day window's runs are scored again when its fair sets
@@ -92,6 +121,9 @@ jobs:
         run: uv run --frozen mvd leads --github-release --publish
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Warn when the error by lead hour failed
+        if: steps.leads.outcome == 'failure'
+        run: echo "::warning title=Error by lead hour failed::mvd leads failed; leads*.json were not updated. See the log of that step."
       - name: Event skill for farmers (frost, gusts, 3-hour rain)
         # optional, like the step above; reuses the runs and observations it downloaded
         # (~1 min, peak ~5 GB)

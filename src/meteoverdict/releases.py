@@ -448,24 +448,32 @@ class GitHubReleaseStore:
     def _fetch(self, url: str, headers: dict, dest: Path, api: bool = False) -> bool:
         """Stream ``url`` to ``dest``; False when the URL does not serve the file
         (401/403/404 of a browser URL), raising for other errors after retries.
+        A broken connection (also in the middle of the body) is retried from the start.
         GitHub redirects to its storage host; httpx drops the token on that redirect."""
         part = dest.with_name(dest.name + ".part")
         for attempt in range(DOWNLOAD_RETRIES + 1):
-            with self.client.stream("GET", url, headers=headers, follow_redirects=True) as r:
-                if not api and r.status_code in (401, 403, 404):
-                    return False
-                wait = rate_limit_wait(r, self.clock(), attempt) if api else None
-                if wait is None and r.status_code >= 500:
-                    wait = DOWNLOAD_WAITS[min(attempt, DOWNLOAD_RETRIES - 1)]
-                if wait is not None and attempt < DOWNLOAD_RETRIES and wait <= self.max_wait:
-                    r.read()
-                else:
-                    r.raise_for_status()
-                    with part.open("wb") as out:
-                        for chunk in r.iter_bytes(1 << 20):
-                            out.write(chunk)
-                    part.replace(dest)
-                    return True
-            self.log(f"download of {url} answered {r.status_code}; retrying in {wait:.0f} s")
+            try:
+                with self.client.stream("GET", url, headers=headers, follow_redirects=True) as r:
+                    if not api and r.status_code in (401, 403, 404):
+                        return False
+                    wait = rate_limit_wait(r, self.clock(), attempt) if api else None
+                    if wait is None and r.status_code >= 500:
+                        wait = DOWNLOAD_WAITS[min(attempt, DOWNLOAD_RETRIES - 1)]
+                    if wait is not None and attempt < DOWNLOAD_RETRIES and wait <= self.max_wait:
+                        r.read()
+                    else:
+                        r.raise_for_status()
+                        with part.open("wb") as out:
+                            for chunk in r.iter_bytes(1 << 20):
+                                out.write(chunk)
+                        part.replace(dest)
+                        return True
+                problem = f"answered {r.status_code}"
+            except httpx.TransportError as error:
+                if attempt == DOWNLOAD_RETRIES:
+                    part.unlink(missing_ok=True)
+                    raise
+                wait, problem = DOWNLOAD_WAITS[attempt], f"broke off ({error!r})"
+            self.log(f"download of {url} {problem}; retrying in {wait:.0f} s")
             self.sleep(wait)
         raise AssertionError("unreachable")

@@ -1,9 +1,11 @@
 // Helpers of the heatmap page (heatmap.html): temperature text, the nearest village and the pixel
 // of an image under a point. (The older day-part maps and the single 100 m image are gone.)
 
+import { noNegativeZero } from "./num.js";
+
 /** "2,9 °C" (cs) / "2.9 °C" (en). */
 export function temp100mFormat(value, language, unit = "°C") {
-  return `${new Intl.NumberFormat(language, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value)} ${unit}`;
+  return `${new Intl.NumberFormat(language, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(noNegativeZero(value, 1))} ${unit}`;
 }
 
 /** The place of `places` ({lat, lon, ...}) nearest to lat/lon with its distance in km, or null. */

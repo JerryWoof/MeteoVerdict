@@ -5,6 +5,7 @@
 // Pure functions: the file work is in build-places.mjs.
 import { fold } from "../src/places.js";
 import { translator } from "../src/i18n.js";
+import { noNegativeZero } from "../src/num.js";
 import { footerInner } from "./footer-html.mjs";
 import { SPECULATION } from "./seo.mjs";
 import { THEME_HEAD_META, THEME_HEAD_SCRIPT } from "../src/theme.js";
@@ -176,7 +177,7 @@ const breadcrumbLd = (crumbs) => ({
 const list = (items) => `<ul class="cols">${items.map(([label, href]) => `<li><a href="${href}">${esc(label)}</a></li>`).join("")}</ul>`;
 
 // --- pages -------------------------------------------------------------------------------------
-const oneDecimal = (v, lang) => Number(v).toLocaleString(lang === "en" ? "en-GB" : "cs-CZ", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const oneDecimal = (v, lang) => noNegativeZero(Number(v), 1).toLocaleString(lang === "en" ? "en-GB" : "cs-CZ", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const dayLabel = (iso, lang) => new Intl.DateTimeFormat(lang === "en" ? "en-GB" : "cs-CZ", { weekday: "short", day: "numeric", month: "numeric", timeZone: "UTC" }).format(new Date(`${iso}T12:00:00Z`));
 
 /**
