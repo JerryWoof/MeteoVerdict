@@ -26,7 +26,7 @@ Package: `meteoverdict` · CLI: `mvd`
                                       ▼
               ┌─────────────────────────────────────────────────┐
               │  Scores: per station × model × variable ×       │
-              │  lead day × day  (small, committed to repo)     │
+              │  lead day × day  (release data-latest)          │
               └───────────┬───────────────────────┬─────────────┘
                           │ report                │ build-site
                           ▼                       ▼
@@ -46,20 +46,23 @@ start later for one variable (ARPEGE wind); see `docs/data-sources.md#models`.
 | Part | Tech | Where it runs |
 |---|---|---|
 | Python package + CLI (`mvd`) | Python 3.12, `uv`, `httpx`, `polars`, `duckdb` | anywhere |
-| Daily data pipeline | GitHub Actions cron (free for public repos) | GitHub |
+| Daily data pipeline (observations, scores, rankings, lead-hour errors) | GitHub Actions cron (free for public repos) | GitHub |
 | Raw data store | Monthly Parquet files as GitHub Release assets (`data-YYYY-MM`) | GitHub Releases |
-| Aggregated scores | `site/data/*.json` committed by the pipeline bot | repo |
+| Aggregated scores | `site/data/*.json`, published in the release `data-latest` (only the badge and `meta.json` are committed) | GitHub Releases |
 | README badge | `site/data/badge.json` ("last updated"), committed by the daily run | repo |
 | Web app | Static: Vite + MapLibre GL + Observable Plot, reads JSON | GitHub Pages |
 | ALADIN archive | `mvd archive-aladin` every 3 h, one Parquet per run as Release assets (`aladin-YYYY-MM`) | GitHub Actions |
 | Backfill | `mvd backfill` daily within the shared 5,700 Open-Meteo calls: one sweep from today into the past, each 14-day window whole (D+N at all stations and the rain gauges, then the single runs' API history of its days) before the next older one; progress in Releases `data-state` and `runs-state` | GitHub Actions |
 | Single runs | `mvd fetch-runs` four times a day: every run from Open-Meteo's open-data bucket on AWS (~100 stations, no API calls, catching up the bucket's last 90 days), the Single Runs API only for the bucket's gaps (≤ 400 calls a day); older runs come with the backfill; progress in Release `runs-state` | GitHub Actions |
-| Outlook | combined forecast for every okres after the model runs (its method is not published) → `outlook.json`, `outlook-hourly.json` and every model's forecast per okres (`outlook-models.zip`) in Release `data-latest` | |
+| Outlook | combined forecast for every okres and municipality after the model runs (its method is not published) → `outlook.json`, `outlook-hourly.json` and every model's forecast per okres (`outlook-models.zip`) in Release `data-latest` | private repository, on the maintainer's GPU server |
+| AI forecast | trained and computed there once a day, remade after new model runs (experimental; its code is private) → Release `ai-latest` | private repository, same server |
+| Radar and satellite archive | every complete UTC day packed; the page's frames go to the rolling release `radar-web` (live loop stays on Actions) | same server |
 | Development | Claude scheduled task, weekdays, works from this roadmap, opens PRs | Claude (Cowork) |
 
 Two separate loops:
 
-- **Data loop (no AI):** GitHub Actions runs `mvd daily` every morning and commits fresh scores.
+- **Data loop (no AI):** GitHub Actions runs `mvd daily` every morning and publishes fresh scores; the Pages workflow rebuilds the site from the releases.
+- **Forecast loop:** the server picks up new model runs from Open-Meteo's open-data bucket, makes the combined and AI forecasts and uploads them to the releases. A scheduled workflow (`external-watch.yml`) checks that the public data stays fresh.
 - **Development loop:** Claude takes the next unchecked roadmap item, opens a PR, and the maintainer reviews and merges it.
 
 ### Running it
