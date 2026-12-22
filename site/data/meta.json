@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-22T06:06:01+00:00",
+ "generated": "2026-12-22T13:25:22+00:00",
  "as_of": "2026-12-21",
  "windows": {
   "90d": {
@@ -7,7 +7,7 @@
    "to": "2026-12-21"
   },
   "all": {
-   "from": "2026-04-01",
+   "from": "2026-03-23",
    "to": "2026-12-21"
   },
   "djf": {
@@ -19,7 +19,7 @@
    "to": "2026-08-31"
   },
   "mam": {
-   "from": "2026-04-01",
+   "from": "2026-03-23",
    "to": "2026-05-31"
   },
   "season": {
@@ -118,7 +118,7 @@
   },
   "all": {
    "chmi_aladin_central_europe_2km": {
-    "coverage": 0.696,
+    "coverage": 0.661,
     "days": 181,
     "variables": [
      "precipitation_24h",
@@ -135,7 +135,7 @@
     ]
    },
    "chmi_aladin_cz_1km": {
-    "coverage": 0.696,
+    "coverage": 0.661,
     "days": 181,
     "variables": [
      "precipitation_24h",
@@ -152,7 +152,7 @@
     ]
    },
    "geosphere_arome_austria": {
-    "coverage": 0.769,
+    "coverage": 0.748,
     "days": 163,
     "variables": [
      "precipitation_24h",
@@ -167,7 +167,7 @@
     ]
    },
    "meteofrance_arpege_europe": {
-    "coverage": 0.527,
+    "coverage": 0.5,
     "days": 133,
     "variables": [
      "wind_speed_10m",
@@ -175,7 +175,7 @@
     ]
    },
    "meteofrance_arpege_world": {
-    "coverage": 0.527,
+    "coverage": 0.5,
     "days": 133,
     "variables": [
      "wind_speed_10m",
@@ -183,8 +183,8 @@
     ]
    },
    "ncep_aigfs025": {
-    "coverage": 0.765,
-    "days": 188,
+    "coverage": 0.781,
+    "days": 197,
     "variables": [
      "precipitation_24h",
      "precipitation_daily",
@@ -193,8 +193,8 @@
     ]
    },
    "ukmo_global_deterministic_10km": {
-    "coverage": 0.777,
-    "days": 183,
+    "coverage": 0.788,
+    "days": 186,
     "variables": [
      "temperature_2m_06utc",
      "temperature_2m_18utc"
@@ -329,16 +329,16 @@
   },
   "mam": {
    "cma_grapes_global": {
-    "coverage": 0.754,
+    "coverage": 0.786,
     "days": 46,
     "variables": [
      "precipitation_24h",
      "precipitation_daily"
     ]
    },
-   "ecmwf_aifs025_single": {
-    "coverage": 0.77,
-    "days": 47,
+   "ecmwf_ifs": {
+    "coverage": 0.786,
+    "days": 54,
     "variables": [
      "precipitation_24h",
      "precipitation_daily",
@@ -347,22 +347,15 @@
      "temperature_2m_06utc",
      "temperature_2m_12utc",
      "temperature_2m_18utc",
-     "temperature_2m_hourly"
-    ]
-   },
-   "ecmwf_ifs": {
-    "coverage": 0.696,
-    "days": 38,
-    "variables": [
-     "precipitation_24h",
-     "precipitation_daily",
+     "temperature_2m_hourly",
+     "temperature_max",
      "wind_speed_10m",
      "wind_speed_10m_hourly"
     ]
    },
    "geosphere_arome_austria": {
-    "coverage": 0.732,
-    "days": 37,
+    "coverage": 0.657,
+    "days": 42,
     "variables": [
      "precipitation_24h",
      "precipitation_daily",
@@ -375,23 +368,9 @@
      "temperature_max"
     ]
    },
-   "jma_gsm": {
-    "coverage": 0.77,
-    "days": 45,
-    "variables": [
-     "precipitation_24h",
-     "precipitation_daily",
-     "temperature_2m",
-     "temperature_2m_00utc",
-     "temperature_2m_06utc",
-     "temperature_2m_12utc",
-     "temperature_2m_18utc",
-     "temperature_2m_hourly"
-    ]
-   },
    "ncep_aigfs025": {
-    "coverage": 0.732,
-    "days": 36,
+    "coverage": 0.786,
+    "days": 43,
     "variables": [
      "precipitation_24h",
      "precipitation_daily",
@@ -406,8 +385,8 @@
     ]
    },
    "ukmo_global_deterministic_10km": {
-    "coverage": 0.75,
-    "days": 37,
+    "coverage": 0.7,
+    "days": 45,
     "variables": [
      "precipitation_24h",
      "precipitation_daily",
@@ -518,7 +497,7 @@
  "attribution": "Observations: ČHMÚ (opendata.chmi.cz, CC BY 4.0). Forecasts: Open-Meteo.com (CC BY 4.0) from DWD, ECMWF, NOAA, Météo-France, GeoSphere Austria, KNMI, DMI, ČHMÚ, Environment and Climate Change Canada, the Japan Meteorological Agency, the China Meteorological Administration and the UK Met Office (CC BY-SA 4.0). Boundaries: ČÚZK (CC BY 4.0).",
  "sources": {
   "previous_runs": {
-   "from": "2026-04-01",
+   "from": "2026-03-23",
    "to": "2026-12-13"
   },
   "single_runs": {
