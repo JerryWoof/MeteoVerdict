@@ -127,7 +127,8 @@ test("an AI okres file: AI temperature and wind on the blend's axis, the rest co
   assert.equal(h.wind_speed_10m[10], 7);
   assert.equal(AI_DOC.forecast.sources.temperature_2m, "ai");
   assert.equal(AI_DOC.forecast.sources.precipitation, "ai", "the part field; the hourly series is the blend's");
-  assert.equal(AI_DOC.forecast.sources.cloud_cover, "ai");
+  assert.equal(AI_DOC.forecast.sources.cloud_cover, "blend", "no AI hour and no AI part value: the blend's");
+  assert.equal(AI_DOC.forecast.sources.sunshine_duration, "blend");
   assert.equal(AI_DOC.forecast.sources.temperature_2m_lo, "blend");
   assert.equal(AI_DOC.forecast.sources.tmin, "ai");
   assert.equal(AI_DOC.forecast.sources.symbol, "ai");
@@ -136,6 +137,13 @@ test("an AI okres file: AI temperature and wind on the blend's axis, the rest co
   assert.equal(AI_DOC.forecast.sources.cloud, "blend");
   // the blend's own file is not changed
   assert.deepEqual(DOC.forecast.hourly.temperature_2m, HOURLY_DOC.okresy.CZ0201.temperature_2m);
+});
+
+test("an AI okres file: hourly cloud and sunshine fitted to the AI's part values are labelled AI's", () => {
+  const aiOutlook = { ...AI_OUTLOOK, sources: { ...AI_OUTLOOK.sources, cloud: "ai", sunshine: "ai" } };
+  const doc = aiOkresDoc({ okres: BENESOV, outlook: OUTLOOK, hourly: HOURLY_DOC, aiForecast: AI_FORECAST, aiOutlook, meta: META });
+  assert.equal(doc.forecast.sources.cloud_cover, "ai");
+  assert.equal(doc.forecast.sources.sunshine_duration, "ai");
 });
 
 test("an AI okres file: parts take every field the AI outlook has a value for", () => {
