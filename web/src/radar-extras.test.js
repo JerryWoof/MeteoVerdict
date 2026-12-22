@@ -66,6 +66,30 @@ test("satellite: visible by day, night microphysics at night, water vapour on re
   assert.equal(satelliteProduct("clouds", Date.UTC(2026, 9, 15, 11, 0), sat), "night-M");
 });
 
+test("satellite at dusk and dawn: the fresher product, not the wanted one's hours-old image", () => {
+  const at = (s) => parseStamp(s);
+  // 22 Dec 2026, 14:50 UTC: the sun is low, but the newest night image is from 05:45 UTC
+  const dusk = {
+    "vis-ir": { frames: ["202612221415", "202612221430"] },
+    "night-M": { frames: ["202612220530", "202612220545"] },
+  };
+  assert.equal(satelliteProduct("clouds", at("202612221450"), dusk), "vis-ir");
+  // an hour ahead in the nowcast: neither is near, the fresher one stays
+  assert.equal(satelliteProduct("clouds", at("202612221550"), dusk), "vis-ir");
+  // earlier that night (played back) and once tonight's first image is there: night
+  assert.equal(satelliteProduct("clouds", at("202612220540"), dusk), "night-M");
+  dusk["night-M"].frames.push("202612221600");
+  assert.equal(satelliteProduct("clouds", at("202612221605"), dusk), "night-M");
+  // dawn: the newest day image is still yesterday's
+  const dawn = {
+    "vis-ir": { frames: ["202612211430"] },
+    "night-M": { frames: ["202612220845"] },
+  };
+  assert.equal(satelliteProduct("clouds", at("202612220900"), dawn), "night-M");
+  // before any image of either: the wanted one
+  assert.equal(satelliteProduct("clouds", at("202612201100"), dawn), "vis-ir");
+});
+
 test("satellite frames around a time", () => {
   const stamps = ["202610151200", "202610151215", "202610151230"];
   assert.deepEqual(bracket(stamps, min(5)), { a: "202610151200", b: "202610151215", tau: 1 / 3 });

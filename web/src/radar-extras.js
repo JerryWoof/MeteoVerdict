@@ -82,11 +82,15 @@ export const CENTRE = { lat: 49.8, lon: 15.5 };
 /**
  * Satellite product to show: "clouds" means visible + infrared while the sun is at least
  * `minSun`° high over Czechia, else the night microphysics; "wv" the water vapour.
- * Falls back to any available product; null when there is none.
+ * Falls back to any available product; null when there is none. Given index.json's object,
+ * a product without an image within `maxMin` gives way to the one with a fresher image: at
+ * dusk the newest night image is still this morning's until tonight's first one arrives.
  */
-export function satelliteProduct(mode, ms, available, minSun = 5) {
+export function satelliteProduct(mode, ms, available, minSun = 5, maxMin = 30) {
+  let frames = null;
   // available: product names, or index.json `satellite` (products without frames do not count)
   if (available && !Array.isArray(available)) {
+    frames = available;
     available = Object.entries(available).filter(([, m]) => m?.frames?.length).map(([p]) => p);
   }
   const has = (p) => available?.includes(p);
@@ -94,7 +98,12 @@ export function satelliteProduct(mode, ms, available, minSun = 5) {
   if (mode === "wv") return has("wv062") ? "wv062" : null;
   const day = sunElevation(ms, CENTRE.lat, CENTRE.lon) >= minSun;
   const wanted = day ? ["vis-ir", "night-M"] : ["night-M", "vis-ir"];
-  return wanted.find(has) ?? null;
+  const usable = wanted.filter(has);
+  if (!frames || usable.length < 2) return usable[0] ?? null;
+  const near = usable.find((p) => bracket(frames[p].frames, ms, maxMin));
+  if (near) return near;
+  const latest = (p) => Math.max(...frames[p].frames.map(parseStamp).filter((t) => t != null && t <= ms));
+  return latest(usable[1]) > latest(usable[0]) ? usable[1] : usable[0];
 }
 
 /** The frames around `ms` (at most `maxMin` away) and the fraction between them, for a cross-fade. */
