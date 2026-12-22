@@ -182,3 +182,21 @@ def test_models_left_out_for_too_short_a_record_are_reported():
     assert "ecmwf_ifs025 (precipitation_24h: 38 days, 74%)" in found.message
     assert quality.short_records({"short_record": {}}) is None
     assert quality.short_records({}) is None  # meta.json from before the rule
+
+
+def test_midnight_precipitation(tmp_path):
+    midnight = datetime(2026, 10, 11, tzinfo=UTC)  # yesterday of NOW
+    stations = ["s0", "s1", "s2", "s3"]
+
+    def write(at_midnight: list[str]):
+        one = midnight + timedelta(hours=1)
+        rows = [(s, one, "precipitation", 0.0, 0, "now") for s in stations]
+        rows += [(s, midnight, "precipitation", 0.0, 0, "now") for s in at_midnight]
+        table = pl.DataFrame(rows, schema=observations.SCHEMA, orient="row")
+        partitions.write_monthly(table, tmp_path / "obs", ["station_id", "time", "variable"])
+
+    assert quality.midnight_precipitation(tmp_path, NOW).level == "error"  # nothing at all
+    write(["s0"])
+    assert "missing at 3 of 4 stations" in quality.midnight_precipitation(tmp_path, NOW).message
+    write(["s1"])  # half missing is still accepted
+    assert quality.midnight_precipitation(tmp_path, NOW) is None

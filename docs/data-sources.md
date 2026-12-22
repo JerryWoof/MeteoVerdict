@@ -22,6 +22,7 @@ real files.
 | `now/data/` | 10-minute (`10m-…`) and hourly (`1h-…`) files per station and day | regenerated hourly and overwritten; on 2026-10-12 it held the last three days (09–11 Oct for 10-minute files) |
 | `now/metadata/` | `meta1`…`meta4`, named `metaN-YYYYMMDD.json` | daily; deleted after 10 days |
 | `recent/data/{10min,1hour,daily,monthly,pentadic,phenomena}/` | current year, month folders `01/`…`12/` | 10 min / 1 h: twice a day, and the previous two months are regenerated on the 3rd of each month; daily: after each day; monthly / pentadic: start of the next month, re-uploaded after two months |
+| `recent/data/{10min,1hour}/` (root) | day files of the current month (`10m-{WSI}-{YYYYMMDD}.json`), written about 12 UTC the next day; complete, unlike `now/`, whose file of a day is written just after midnight and often lacks the 23:50 slot (all stations on 10–17 Dec 2026). The capture reads these first |
 | `historical/data/{10min,1hour,daily,monthly,pentadic,yearly,phenomena}/` | closed years; 10 min and 1 h data from 2018 | once a year, by the end of February |
 | `historical/metadata/` | station and element metadata | once a year |
 | `historical_csv/data/…` | the same as CSV, one file per element | once a year |
@@ -766,8 +767,8 @@ concurrency group because both write release assets). No Open-Meteo calls.
 
 1. Pull the months of the last 100 days from the releases, and the single runs'
    months of the last ~36 days (`runs-YYYY-MM`, read only).
-2. Capture the last 3 days of observations from `now/` (the current month reaches
-   `recent/` only after it ends), and read the rain gauges' months of the last 62 days
+2. Capture the last 3 days of observations from the day files (`recent/`, else `now/`;
+   the monthly file in `recent/` appears only after the month ends), and read the rain gauges' months of the last 62 days
    again from `recent/` (about 280 small files a month), as the manual readings arrive.
 3. Rebuild D+N of the last 30 days from the single runs for the hours the backfill has
    not delivered (below), and log how both sources agree where both exist.

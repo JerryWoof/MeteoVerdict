@@ -109,3 +109,6 @@ jobs:
         run: uv run --frozen mvd station-fc --github-release --publish
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Yesterday's precipitation at midnight
+        # last, so that a failure (GitHub notifies the owner) holds nothing back
+        run: uv run --frozen mvd check --midnight
