@@ -14,7 +14,7 @@ export default defineConfig({
     // forecast per okres; the old names (tv, station, measured, api) redirect from public/
     rollupOptions: {
       input: {
-        home: "index.html", compareModels: "compare-models.html", detail: "forecast-detail.html", radar: "radar.html", heatmap: "heatmap.html", data: "data.html", about: "about.html", methodology: "methodology.html", collaboration: "collaboration.html", models: "nejpresnejsi-model.html", privacy: "soukromi.html", credits: "zdroje.html",
+        home: "index.html", compareModels: "compare-models.html", detail: "forecast-detail.html", radar: "radar.html", heatmap: "heatmap.html", data: "data.html", about: "about.html", methodology: "methodology.html", collaboration: "collaboration.html", models: "nejpresnejsi-model.html", privacy: "soukromi.html", terms: "podminky.html", credits: "zdroje.html",
       },
     },
   },

@@ -38,6 +38,7 @@ export const PAGES = {
   "collaboration.html": ["collaboration.html", "Kontakt na MeteoVerdict a informace o spolupráci: web je open-source a zdarma.", "Contact MeteoVerdict and how to collaborate: the site is open source and free."],
   "nejpresnejsi-model.html": ["nejpresnejsi-model.html", "Který model počasí je v Česku nejpřesnější? Žádný nevyhrává všude: ALADIN, ICON a ECMWF se liší podle místa, veličiny a předstihu. Jak to měříme a kde je aktuální pořadí.", "Which weather model is the most accurate in Czechia? None wins everywhere: ALADIN, ICON and ECMWF differ by place, variable and lead time. How we measure it and where the current ranking is.", "Který model počasí je nejpřesnější?"],
   "soukromi.html": ["soukromi.html", "Soukromí na MeteoVerdictu: žádné cookies, anonymní statistiky, poloha jen v prohlížeči.", "Privacy on MeteoVerdict: no cookies, anonymous statistics, your location stays in the browser."],
+  "podminky.html": ["podminky.html", "Podmínky použití MeteoVerdictu: zdarma a bez záruky, nejde o výstrahu, licence otevřených dat a API.", "Terms of use of MeteoVerdict: free and without warranty, not a warning, licences of the open data and API."],
   "zdroje.html": ["zdroje.html", "Zdroje dat MeteoVerdictu a jejich licence: ČHMÚ, Open-Meteo, modely, ČÚZK, OpenStreetMap a další.", "Data sources of MeteoVerdict and their licences: ČHMÚ, Open-Meteo, the models, ČÚZK, OpenStreetMap and others."],
 };
 

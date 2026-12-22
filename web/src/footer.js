@@ -19,6 +19,7 @@ export function renderFooter(footer, t, language = "cs") {
 /** The links on every page: the forecast pages of the okresy (/predpoved/, in English
  * /en/forecast/; the plain link that leads search engines to them), About, Methodology, Data, the independent verification of the
  * measurements (verify.meteoverdict.cz, opens in a new tab), Contact (with the collaboration), Privacy,
+ * Terms of use,
  * Sources and licences, and the sister site Půdoměr (soil temperature and moisture). */
 export const SITE_LINKS = [
   ["site.okresy", "/predpoved/", "/en/forecast/"],
@@ -28,6 +29,7 @@ export const SITE_LINKS = [
   ["site.verify", "https://verify.meteoverdict.cz/"],
   ["site.contact", "collaboration.html"],
   ["site.privacy", "soukromi.html"],
+  ["site.terms", "podminky.html"],
   ["site.credits", "zdroje.html"],
   ["site.pudomer", "https://pudomer.cz/"],
 ];
