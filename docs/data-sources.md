@@ -495,9 +495,9 @@ method is not published, the result is in
 
 The TV-style forecast for every okres, our combined forecast. How it is computed is not
 published; its files are, in the release `data-latest` (and `outlook-archive`), and the
-Pages workflow rebuilds the map after them. They appear four times a day, at about 04:50,
-10:50, 16:50 and 22:50 UTC, after each of the 00, 06, 12 and 18 UTC model runs is on
-Open-Meteo (most models 3.5–6 h after the run starts).
+Pages workflow rebuilds the map after them. They are refreshed about every two hours; new
+values follow each of the 00, 06, 12 and 18 UTC model runs once it is on Open-Meteo (most
+models 3.5–6 h after the run starts).
 
 - **Source:** every model's data come from Open-Meteo's open-data bucket on AWS, no API
   calls; a model with no complete run in the bucket in the last 24 h is asked from the

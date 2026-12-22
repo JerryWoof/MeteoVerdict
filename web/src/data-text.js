@@ -35,8 +35,8 @@ export function legalBlocks(language) {
       `MeteoVerdict, ${SITE}/ (CC BY-SA 4.0). Data: ČHMÚ, Open-Meteo.com a poskytovatelé modelů; údaje byly kombinovány a opraveny.`,
       `MeteoVerdict, ${SITE}/ (CC BY-SA 4.0). Data: ČHMÚ, Open-Meteo.com and the model providers; the values were combined and corrected.`)],
     ["p", L(
-      "Neříkejte, že data schvaluje ČHMÚ, Open-Meteo nebo poskytovatel modelu. Stahujte nejvýš jednou za hodinu: předpověď se mění jen čtyřikrát denně. Je to statistická kombinace modelů, ne oficiální předpověď ČHMÚ; prahy (mráz, přízemní mrazík, vydatný déšť, nárazy) nejsou výstrahy, ty vydává jen [ČHMÚ](https://www.chmi.cz/). Za použití dat neručíme.",
-      "Do not imply that ČHMÚ, Open-Meteo or a model provider endorses the data. Please fetch at most once an hour: the forecast changes only four times a day. It is a statistical combination of models, not an official ČHMÚ forecast; the thresholds (frost, ground frost, heavy rain, gusts) are not warnings, only [ČHMÚ](https://www.chmi.cz/) issues those. Use the data at your own risk.")],
+      "Neříkejte, že data schvaluje ČHMÚ, Open-Meteo nebo poskytovatel modelu. Stahujte nejvýš jednou za hodinu: předpověď se obnovuje zhruba každé dvě hodiny. Je to statistická kombinace modelů, ne oficiální předpověď ČHMÚ; prahy (mráz, přízemní mrazík, vydatný déšť, nárazy) nejsou výstrahy, ty vydává jen [ČHMÚ](https://www.chmi.cz/). Za použití dat neručíme.",
+      "Do not imply that ČHMÚ, Open-Meteo or a model provider endorses the data. Please fetch at most once an hour: the forecast is refreshed about every two hours. It is a statistical combination of models, not an official ČHMÚ forecast; the thresholds (frost, ground frost, heavy rain, gusts) are not warnings, only [ČHMÚ](https://www.chmi.cz/) issues those. Use the data at your own risk.")],
   ];
 }
 
