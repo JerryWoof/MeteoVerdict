@@ -9,7 +9,9 @@ name: External watch
 # limit, is unknown and only turns the run red) it opens one issue "Monitoring: public data is stale" (e-mail to the
 # watchers of the repository), reminds at most every 12 hours and closes it when all is fresh again;
 # the run itself also ends red, which GitHub mails to the person who last changed the schedule.
-# No secrets, no paid service; GitHub's cron may be late by several minutes, which the limits absorb.
+# No secrets, no paid service. GitHub's cron is unreliable here (measured 22 Nov - 22 Dec 2026: about 3 runs a day
+# instead of 48, median gap 8 h), so the owner's Mac also starts this workflow every 30 minutes (workflow_dispatch from
+# a launchd job). The schedule below stays as a second path for when the Mac is asleep or offline.
 on:
   schedule:
     - cron: "7,37 * * * *"
