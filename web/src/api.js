@@ -193,7 +193,9 @@ function fitHourlyToParts(h, parts, own = {}) {
     const [a, b] = PART_HOURS[part.part];
     const idx = (hs) => ms.flatMap((_, i) => (hs[i].day === part.day && hs[i].hour >= a && hs[i].hour < b ? [i] : []));
     const ofEnding = idx(ending), ofStart = idx(start);
-    const full = (ix) => ix.length === b - a;
+    // all the clock hours of the part: the night of a clock change has 5 (March) or 7 (October)
+    const hours = partHourCount(part.day, a, b);
+    const full = (ix) => ix.length === hours;
     const mine = (v, ix) => ix.length > 0 && own[v] && ix.every((i) => own[v][i]);
     if (mine("precipitation", ofEnding) && mine("cloud_cover", ofStart) && mine("sunshine_duration", ofEnding)) continue;
     if (!mine("precipitation", ofEnding) && part.precipitation != null && h.precipitation && full(ofEnding) && ofEnding.every((i) => h.precipitation[i] != null)) {
@@ -328,6 +330,18 @@ const OBEC_ATTRIBUTION_EXTRA = " Obec elevation: Copernicus DEM GLO-90 (© DLR e
 function local(ms) {
   const p = Object.fromEntries(parts_fmt.formatToParts(ms).map((x) => [x.type, x.value]));
   return { day: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour) };
+}
+
+/** How many hours of the local `day` start at a clock hour from `a` to before `b`. */
+export function partHourCount(day, a, b) {
+  const midnight = Date.parse(`${day}T00:00Z`);
+  let n = 0;
+  // Prague is 1 or 2 h ahead of UTC: the day starts at 22 or 23 UTC the evening before
+  for (let ms = midnight - 3 * HOUR; ms < midnight + 24 * HOUR; ms += HOUR) {
+    const at = local(ms);
+    if (at.day === day && at.hour >= a && at.hour < b) n++;
+  }
+  return n;
 }
 
 /** URL part of an obec: lowercase ASCII, other runs "-". */
