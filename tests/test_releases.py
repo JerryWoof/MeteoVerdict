@@ -111,6 +111,14 @@ import pytest  # noqa: E402
 from meteoverdict import releases as rel  # noqa: E402
 
 
+class CutStream(httpx.SyncByteStream):
+    """A body whose connection closes before the end."""
+
+    def __iter__(self):
+        yield b"fi"
+        raise httpx.RemoteProtocolError("peer closed connection without sending complete body")
+
+
 class FakeGitHub:
     """Releases by tag with assets; counts API requests; can answer rate limits first."""
 
@@ -146,6 +154,9 @@ class FakeGitHub:
         if url.host == "github.com":
             self.storage.append(url.path)
             assert "Authorization" not in request.headers
+            if getattr(self, "cut_downloads", 0):
+                self.cut_downloads -= 1
+                return httpx.Response(200, stream=CutStream())
             if getattr(self, "storage_errors", None):
                 return httpx.Response(self.storage_errors.pop(0))
             if not self.public:
@@ -276,6 +287,25 @@ def test_a_download_waits_out_a_storage_outage_of_a_few_minutes(tmp_path):
     store.download("data-latest", "x.json", tmp_path / "x.json")
     assert (tmp_path / "x.json").read_bytes() == b"file"
     assert gh.waits == list(rel.DOWNLOAD_WAITS)  # 150 s in all, not 14 s
+
+
+def test_a_download_cut_off_midway_is_started_again(tmp_path):
+    gh = FakeGitHub({"data-latest": ["x.json"]})
+    store = gh.store()
+    gh.cut_downloads = 2
+    store.download("data-latest", "x.json", tmp_path / "x.json")
+    assert (tmp_path / "x.json").read_bytes() == b"file"
+    assert gh.waits == list(rel.DOWNLOAD_WAITS[:2])
+
+
+def test_a_download_that_keeps_breaking_raises_and_leaves_no_file(tmp_path):
+    gh = FakeGitHub({"data-latest": ["x.json"]})
+    store = gh.store()
+    gh.cut_downloads = 99
+    with pytest.raises(httpx.RemoteProtocolError):
+        store.download("data-latest", "x.json", tmp_path / "x.json")
+    assert gh.waits == list(rel.DOWNLOAD_WAITS)
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_download_falls_back_to_the_api_for_a_private_repository(tmp_path):

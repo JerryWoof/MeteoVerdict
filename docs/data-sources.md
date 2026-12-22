@@ -762,8 +762,10 @@ from its archive start, then the window's daily scores.
 
 ## Daily pipeline (`mvd daily`)
 
-Run every morning by `.github/workflows/daily.yml` (05:17 UTC, after the backfill, same
-concurrency group because both write release assets). No Open-Meteo calls.
+Run every morning by `.github/workflows/daily.yml` (dispatched by an
+external server at 06:30 Prague time; the 05:17 UTC schedule, which GitHub starts hours late, is a backup
+that skips when a run has already succeeded that day; same concurrency group as the backfill
+because both write release assets). No Open-Meteo calls.
 
 1. Pull the months of the last 100 days from the releases, and the single runs'
    months of the last ~36 days (`runs-YYYY-MM`, read only).

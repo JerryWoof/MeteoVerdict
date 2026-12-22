@@ -31,6 +31,8 @@ import { keepLegendClear, keepRoomForPanels, panelRoom, scrollToPanel, userMoved
 import { aiPath } from "./ai-source.js";
 import { seatOkres } from "./seats.js";
 import { AI_MODEL, aiMapView, aiPeriods, hasAi, loadAi, withAi } from "./ai-model.js";
+import { noNegativeZero } from "./num.js";
+
 setWorkerUrl(workerUrl);
 const t = setUpLanguage();
 const DETAIL = "forecast-detail.html";
@@ -122,7 +124,7 @@ function element(tag, text, className) {
 
 // in the page language: "7,4" in Czech
 const fmt = (v, digits = 0) =>
-  v == null ? "–" : v.toLocaleString(document.documentElement.lang || "en", { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false });
+  v == null ? "–" : noNegativeZero(v, digits).toLocaleString(document.documentElement.lang || "en", { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false });
 const percent = (p) => (p == null ? "–" : `${Math.round(p * 100)} %`);
 const symbolText = (symbol) => (symbol ? t(`symbol.${symbol}`) : "");
 

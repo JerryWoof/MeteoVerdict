@@ -22,6 +22,7 @@ import {
 } from "./ai-heat.js";
 import { IDLE_DELAY, wantFullImages } from "./heat-fullres.js";
 import { hashHistory } from "./hash-history.js";
+import { noNegativeZero } from "./num.js";
 import { heatStatus } from "./status.js";
 
 // The heatmap tab: MeteoVerdict AI's 100 m temperature over the radar page's base map,
@@ -183,7 +184,7 @@ function showTip(event) {
 }
 
 /** A legend end in the page language ("21,5°" in Czech). */
-const degrees = (value) => `${value.toLocaleString(language)}°`;
+const degrees = (value) => `${noNegativeZero(value, 3).toLocaleString(language)}°`;
 
 /** The hourly map's legend: the active ramp with its ends in °C (`range` null: the fixed scale), and the overlays' swatches. */
 function renderHourlyLegend(range) {

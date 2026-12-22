@@ -13,9 +13,9 @@ of the 6,258 obce.
 
 | Page | What you get |
 |---|---|
-| [Forecast](https://meteoverdict.cz/forecast.html) (the experimental MeteoVerdict AI forecast is its default model) | TV-style weather map for the next six days: temperature, rain, wind and cloud in every okres, by night, morning, afternoon and evening, with sunrise and sunset and play buttons. Zoom in for relief, rivers and town names, and the forecast for every obec, biggest places first; "Find a place" goes to any obec and opens its panel |
+| [Forecast](https://meteoverdict.cz/), the home page (the experimental MeteoVerdict AI forecast is its default model) | TV-style weather map for the next six days: temperature, rain, wind and cloud in every okres, by night, morning, afternoon and evening, with sunrise and sunset and play buttons. Zoom in for relief, rivers and town names, and the forecast for every obec, biggest places first; "Find a place" goes to any obec and opens its panel |
 | [On an e-ink display](https://github.com/JerryWoof/MeteoVerdict-TRMNL) | today and tomorrow, the next 24 hours, five days or the weekend on a TRMNL display, in Czech or English; combined or AI forecast |
-| [Score map](https://meteoverdict.cz/) | the most accurate model in every okres, or "no clear winner" where the data cannot tell; click an okres to see why it wins |
+| [Compare models](https://meteoverdict.cz/compare-models.html) | the most accurate model in every okres, or "no clear winner" where the data cannot tell; click an okres to see why it wins |
 | [Forecast per okres](https://meteoverdict.cz/forecast-detail.html) | the hourly combined forecast for an okres town next to the best single model, with sunrise, sunset and the nights shaded |
 | [Radar](https://meteoverdict.cz/radar.html) | ČHMÚ weather radar over Czechia: the last hours with the nowcast for the next hour, hourly precipitation from radar and rain gauges, and archived days |
 | [AI heatmap](https://meteoverdict.cz/heatmap.html) | experimental: MeteoVerdict AI's temperature at 100 m from the terrain (valleys, slopes, frost hollows), hour by hour; click anywhere for the forecast at that place |
