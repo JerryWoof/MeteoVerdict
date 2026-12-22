@@ -1786,9 +1786,17 @@ def check(
     meta: Annotated[
         Path, typer.Option(help="Published meta.json: its as_of must be recent.")
     ] = Path("site/data/meta.json"),
+    midnight: Annotated[
+        bool,
+        typer.Option("--midnight", help="Only check yesterday's precipitation at hour 00 UTC."),
+    ] = False,
 ) -> None:
     """Data quality checks: exit 1 on stale data or many missing stations."""
-    findings = quality.check(data_dir, meta_path=meta)
+    if midnight:
+        found = quality.midnight_precipitation(data_dir)
+        findings = [found] if found else []
+    else:
+        findings = quality.check(data_dir, meta_path=meta)
     text = quality.report(findings)
     typer.echo(text)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")

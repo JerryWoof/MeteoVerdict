@@ -20,7 +20,10 @@ the derived ``dew_point_2m`` (°C, Magnus formula from ``T`` and ``H`` of the sa
 
 Times are UTC. Per station and month the data comes from ``recent/`` (checked data of
 the last 12 months), ``historical/`` (closed years) or, for days not published there
-yet, ``now/`` (last ~3 days, unchecked).
+yet, the day files: ``recent/`` (the current month, written about noon the next day),
+else ``now/`` (last ~3 days, unchecked). The ``now/`` file of a day is written just after
+midnight and often lacks the last slot (23:50) at some or all stations, without which
+the hour ending 00:00 of the next day has no precipitation and gust.
 """
 
 from __future__ import annotations
@@ -129,6 +132,11 @@ def day_url(wsi: str, day: date) -> str:
     return f"{BASE_URL}/now/data/10m-{wsi}-{day:%Y%m%d}.json"
 
 
+def recent_day_url(wsi: str, day: date) -> str:
+    """The current month's day file in ``recent/`` (no month folder)."""
+    return f"{BASE_URL}/recent/data/10min/10m-{wsi}-{day:%Y%m%d}.json"
+
+
 def hourly_month_urls(wsi: str, year: int, month: int) -> list[tuple[str, str]]:
     """Candidate monthly files of the hourly (``1H``) elements, best first."""
     stamp = f"{year}{month:02d}"
@@ -142,7 +150,7 @@ def hourly_day_urls(wsi: str, day: date) -> list[str]:
     """The day file of the hourly elements: ``now/``, else the current month's ``recent/``."""
     return [
         f"{BASE_URL}/now/data/1h-{wsi}-{day:%Y%m%d}.json",
-        f"{BASE_URL}/recent/data/1hour/{day.month:02d}/1h-{wsi}-{day:%Y%m%d}.json",
+        f"{BASE_URL}/recent/data/1hour/1h-{wsi}-{day:%Y%m%d}.json",
     ]
 
 
@@ -206,8 +214,11 @@ def raw_station(
 ) -> list[tuple[str, pl.DataFrame]]:
     """10-minute rows for ``wsi`` covering ``start`` to ``end``: ``[(source, rows)]``.
     Monthly files that exist but could not be read are added to ``unreadable`` (their
-    days then come from now/ only, if at all)."""
-    oldest_in_now = (today or datetime.now(UTC).date()) - timedelta(days=NOW_KEEPS_DAYS)
+    days then come from the day files only, if at all)."""
+    today = today or datetime.now(UTC).date()
+    oldest_in_now = today - timedelta(days=NOW_KEEPS_DAYS)
+    # recent/ holds the day files of the current month
+    oldest_day_file = min(oldest_in_now, today.replace(day=1))
     parts = []
     for year, month in _months(start, end):
         first = max(start, date(year, month, 1))
@@ -221,9 +232,13 @@ def raw_station(
                 else:
                     first = last + timedelta(days=1)
                 break
-        day = max(first, oldest_in_now)  # days not in a monthly file: try now/
+        day = max(first, oldest_day_file)  # days not in a monthly file: day files
         while day <= last:
-            if (doc := _get(client, day_url(wsi, day))) is not None:
+            # recent/ first: it has the late slots that now/ lacks
+            doc = _get(client, recent_day_url(wsi, day))
+            if doc is None and day >= oldest_in_now:
+                doc = _get(client, day_url(wsi, day))
+            if doc is not None:
                 parts.append(("now", parse_collection(doc)))
             day += timedelta(days=1)
     return parts

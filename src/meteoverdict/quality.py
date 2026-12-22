@@ -20,6 +20,11 @@ then notifies the owner) and stops the daily commit. Warnings are reported only.
   ``SUSPICIOUS_FACTOR`` x the network median and above ``SUSPICIOUS_MIN_MAE`` °C, a sign
   of a broken sensor or wrong station metadata rather than of bad forecasts.
 
+``mvd check --midnight`` is a separate, last step of the daily workflow (it alerts
+without holding back the publication): precipitation of yesterday's hour ending 00:00
+missing at more than ``MAX_MIDNIGHT_MISSING`` of the stations that reported
+precipitation yesterday, without which yesterday has no daily total.
+
 Implausible observation values are already dropped when observations are read
 (``observations.PLAUSIBLE``).
 """
@@ -47,6 +52,7 @@ SUSPICIOUS_MIN_MAE = 3.0
 LIST_AT_MOST = 15
 #: a model left out for more variables than this is reported with their number only
 LIST_VARIABLES = 3
+MAX_MIDNIGHT_MISSING = 0.5
 
 
 @dataclass(frozen=True)
@@ -106,6 +112,34 @@ def short_records(meta: dict, window: str = "90d") -> Finding | None:
         "warning",
         f"{len(listed)} models left out of the {window} comparison and weights for too "
         f"short a record (need {share}): {_listing(listed)}",
+    )
+
+
+def midnight_precipitation(data_dir: Path, now: datetime | None = None) -> Finding | None:
+    """An error when most stations lack yesterday's precipitation at hour 00 UTC."""
+    day = (now or datetime.now(UTC)).date() - timedelta(days=1)
+    start = datetime.combine(day, datetime.min.time(), UTC)
+    obs = _scan(data_dir, "obs", day, day)
+    rows = None
+    if obs is not None:
+        rows = (
+            obs.filter(
+                pl.col("variable") == "precipitation",
+                pl.col("time").is_between(start, start + timedelta(hours=23)),
+            )
+            .group_by("station_id")
+            .agg((pl.col("time") == start).any().alias("midnight"))
+            .collect()
+        )
+    if rows is None or rows.height == 0:
+        return Finding("error", f"no precipitation observations for {day}")
+    missing = rows.height - int(rows["midnight"].sum())
+    if missing <= MAX_MIDNIGHT_MISSING * rows.height:
+        return None
+    return Finding(
+        "error",
+        f"precipitation at {day} 00 UTC is missing at {missing} of {rows.height} stations: "
+        "the daily total cannot be scored (ČHMÚ day file of the day before incomplete?)",
     )
 
 

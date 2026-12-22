@@ -337,3 +337,33 @@ def test_extra_elements_do_not_change_the_automatic_stations():
         }
     )
     assert obs.automatic_station_ids(meta2) == {"a"}
+
+
+def day_file(day: date, slots: list[datetime]) -> dict:
+    rows = [[LIBUS, "SRA10M", f"{t:%Y-%m-%dT%H:%M:%SZ}", 0.1, "", 0.0] for t in slots]
+    header = "STATION,ELEMENT,DT,VAL,FLAG,QUALITY"
+    return {"data": {"data": {"header": header, "values": rows}}}
+
+
+def test_midnight_precipitation_when_now_lacks_the_last_slot():
+    before, day = date(2026, 12, 10), date(2026, 12, 11)
+    late = [at(23, before, m) for m in (10, 20, 30, 40, 50)]
+    files = {
+        f"/now/data/10m-{LIBUS}-20261210.json": day_file(before, late[:-1]),
+        f"/now/data/10m-{LIBUS}-20261211.json": day_file(day, [at(0, day)]),
+    }
+
+    def rain(files: dict) -> dict[datetime, float]:
+        client, _ = server(files)
+        table = obs.fetch_observations(client, [LIBUS], day, day, today=date(2026, 12, 12))
+        return values(table, "precipitation")
+
+    assert rain(files) == {}
+    # recent/ has the whole day, also long after now/ has dropped it
+    files[f"/recent/data/10min/10m-{LIBUS}-20261210.json"] = day_file(before, late)
+    assert rain(files) == {at(0, day): 0.6}
+    client, seen = server(files)
+    table = obs.fetch_observations(client, [LIBUS], day, day, today=date(2026, 12, 22))
+    assert values(table, "precipitation") == {}  # 11 December is in neither folder here
+    assert any(p.endswith(f"/recent/data/10min/10m-{LIBUS}-20261211.json") for p in seen)
+    assert not any("/now/" in p for p in seen)
