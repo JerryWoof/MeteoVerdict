@@ -31,6 +31,8 @@ jobs:
       pages: read # "Is GitHub Pages enabled?" (the API answers 404 without it)
     outputs:
       enabled: ${{ steps.pages.outputs.enabled }}
+      bytes: ${{ steps.size.outputs.bytes }}
+      report: ${{ steps.size.outputs.report }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -193,14 +195,17 @@ jobs:
           npm ci --no-audit --no-fund
           npm test
           npm run build
-      - name: One copy of score windows with the same days
+      - name: One copy of score windows with the same days, and only the offered ones
         # While the history is short, "all" covers the days of "90d" and "son" those of
         # "season": their score files differ only by bootstrap noise (~40 MB a window).
         # The later window (view.js's WINDOWS order) is left out and named in meta.json's
         # `aliases`; the pages read the files of the kept one (view.js filesWindow).
+        # The pages offer only the windows in view.js's WINDOWS ("all", "90d"): the score
+        # files of the seasons are read by nothing and left out (~170 MB; they stay in
+        # site-data.zip of the release data-latest).
         run: |
           python3 - <<'PY'
-          import json, pathlib, shutil
+          import json, pathlib, re, shutil
           root = pathlib.Path("web/dist/data/scores")
           meta_path = root / "meta.json"
           if not meta_path.exists():
@@ -221,7 +226,14 @@ jobs:
                   print(f"{key}: same days as {base} ({days[0]} to {days[1]}), left out")
               else:
                   kept.setdefault(days, key)
-          meta["aliases"] = aliases
+          view = pathlib.Path("web/src/view.js").read_text()
+          offered = json.loads(re.search(r"^export const WINDOWS = (\[[^\]]*\]);", view, re.M).group(1))
+          read = {aliases.get(key, key) for key in offered}
+          for key in windows:
+              if key not in read and (root / key).is_dir():
+                  shutil.rmtree(root / key)
+                  print(f"{key}: not offered by any page, left out")
+          meta["aliases"] = {key: base for key, base in aliases.items() if base in read}
           meta_path.write_text(json.dumps(meta, ensure_ascii=False, separators=(",", ":")))
           PY
       - name: Radar days (web-YYYYMMDD.tar of the last 7 days from the release radar-web)
@@ -274,22 +286,14 @@ jobs:
           done
           echo "site: $(du -sh web/dist | cut -f1)"
       - name: Size report (a published Pages site may be 1 GB)
+        id: size
         run: |
           bytes=$(du -sb web/dist | cut -f1)
-          {
-            echo "### Pages site: $(( bytes / 1000000 )) MB of the 1000 MB limit ($(( 1000 - bytes / 1000000 )) MB left)"
-            echo
-            echo "| folder | MB |"
-            echo "|---|---|"
-            du -sb web/dist/data/scores/* web/dist/api web/dist/radar web/dist/assets 2>/dev/null \
-              | sort -rn | head -15 | awk '{ sub("web/dist/", "", $2); printf "| %s | %d |\n", $2, $1 / 1000000 }'
-            echo
-            echo "Biggest files:"
-            echo '```'
-            find web/dist -type f -printf '%s %p\n' | sort -rn | head -15 | awk '{ sub("web/dist/", "", $2); printf "%6.1f MB  %s\n", $1 / 1000000, $2 }'
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-          if [ "$bytes" -gt 850000000 ]; then
+          python3 scripts/pages_size.py web/dist > /tmp/size.md
+          cat /tmp/size.md >> "$GITHUB_STEP_SUMMARY"
+          echo "bytes=$bytes" >> "$GITHUB_OUTPUT"
+          { echo "report<<PAGES_SIZE"; cat /tmp/size.md; echo; echo "PAGES_SIZE"; } >> "$GITHUB_OUTPUT"
+          if [ "$bytes" -gt 880000000 ]; then
             echo "::warning::Pages site is $(( bytes / 1000000 )) MB, the hard limit is 1000 MB (the radar step drops old days above 900 MB)."
           fi
       - uses: actions/upload-pages-artifact@v5
@@ -311,3 +315,38 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v5
+
+  size-alert:
+    name: Size alert
+    needs: build
+    runs-on: ubuntu-latest
+    # an alert that fails must not turn a deployment red
+    continue-on-error: true
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BYTES: ${{ needs.build.outputs.bytes }}
+      REPORT: ${{ needs.build.outputs.report }}
+      TITLE: "Pages: the site is close to the 1 GB limit"
+    steps:
+      # one issue: opened over 960 MB, its text kept at the latest sizes, closed when under again
+      - name: Open, update or close the issue
+        run: |
+          number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$TITLE\" in:title" \
+            --json number,title --jq "map(select(.title == \"$TITLE\"))[0].number // empty")
+          if [ "$BYTES" -le 960000000 ]; then
+            if [ -n "$number" ]; then
+              gh issue close "$number" --repo "$GITHUB_REPOSITORY" \
+                --comment "Under 960 MB again: $(( BYTES / 1000000 )) MB."
+            fi
+            exit 0
+          fi
+          body=$(printf 'GitHub Pages publishes at most 1 GB. Run %s/%s/actions/runs/%s\n\n%s\n' \
+            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$REPORT")
+          if [ -z "$number" ]; then
+            gh label create monitoring --repo "$GITHUB_REPOSITORY" --color D93F0B --force >/dev/null || true
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --label monitoring --body "$body"
+          else
+            gh issue edit "$number" --repo "$GITHUB_REPOSITORY" --body "$body"
+          fi
