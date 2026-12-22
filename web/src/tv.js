@@ -14,12 +14,21 @@ export const gustOver = (row) => row?.gust_over_threshold ?? row?.gust_warning ?
  * ``gusts.GUST_THRESHOLD`` in the pipeline). */
 export const gustOverText = (t, language) => t("tv.gustOverThreshold", { gust: GUST_THRESHOLD.toLocaleString(language) });
 
+/** ČHMÚ's own public warnings page, the one chmi.cz links as "Výstrahy ČR". A link only:
+ * nothing of theirs is shown here (Act 262/2024 Sb. § 10). */
+export const CHMI_WARNINGS = "https://vystrahy-cr.chmi.cz/";
+
 /** The permanent line under the week table: red marks are our thresholds, not ČHMÚ warnings
  * (only ČHMÚ may issue those, Act 262/2024 Sb.). Always there, so the page never jumps. */
 export function chmiNotice(t) {
   const notice = document.createElement("p");
   notice.className = "note small chmi-notice";
-  notice.textContent = t("tv.notChmi");
+  const link = document.createElement("a");
+  link.href = CHMI_WARNINGS;
+  link.target = "_blank";
+  link.rel = "noopener";
+  link.textContent = `${t("tv.chmiWarnings")} ↗`;
+  notice.append(`${t("tv.notChmi")} `, link);
   return notice;
 }
 
