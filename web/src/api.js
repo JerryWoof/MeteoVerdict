@@ -171,6 +171,7 @@ const AI_HOURLY = ["temperature_2m", "wind_speed_10m"];
 // the AI's own hourly series in newer files, already consistent with its parts
 const AI_OWN_HOURLY = ["precipitation", "cloud_cover", "sunshine_duration"];
 const AI_RANGE = ["temperature_2m_lo", "temperature_2m_hi"];
+const PART_OF_HOURLY = { precipitation: "precipitation", cloud_cover: "cloud", sunshine_duration: "sunshine" };
 const ASTRONOMY = ["sunrise", "sunset"];
 
 const AI_PARTS = ["night", "morning", "afternoon", "evening"];
@@ -289,8 +290,11 @@ export function aiOkresDoc({ okres, outlook, hourly, aiForecast, aiOutlook, meta
     return part;
   });
   fitHourlyToParts(h, parts, used);
+  // an hourly series is the AI's with its own hours or with the AI's value of a part fitted into it
+  const aiHourly = (v) => AI_HOURLY.includes(v) || (ownRange && AI_RANGE.includes(v))
+    || (AI_OWN_HOURLY.includes(v) && (used[v].some(Boolean) || fromAi.has(PART_OF_HOURLY[v])));
   const sources = {
-    ...Object.fromEntries(HOURLY.map((v) => [v, AI_HOURLY.includes(v) || AI_OWN_HOURLY.includes(v) || (ownRange && AI_RANGE.includes(v)) ? "ai" : "blend"])),
+    ...Object.fromEntries(HOURLY.map((v) => [v, aiHourly(v) ? "ai" : "blend"])),
     ...Object.fromEntries(fields.map((k) => [k, ASTRONOMY.includes(k) ? "astronomy" : fromAi.has(k) ? "ai" : "blend"])),
   };
   return {
