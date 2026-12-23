@@ -65,7 +65,7 @@ export function fieldBlocks(language) {
     ]),
     ...group("forecast.hourly.", [
       ["`time`", L("Čas každé hodiny v UTC. Pole se čtou po indexu: i-tá hodnota každé řady patří k i-tému času.", "The time of every hour in UTC. Read the arrays by index: the i-th value of every series belongs to the i-th time.")],
-      ["`temperature_2m`, `temperature_2m_lo`, `temperature_2m_hi`", L("Teplota ve 2 m (°C) a spodní a horní konec 80% rozpětí kolem ní („±“ v grafu), spočítaného z chyb naší předpovědi za posledních 30 dní.", "Temperature at 2 m (°C) and the lower and upper end of the 80 % range around it (the “±” in the chart), from the errors of our forecast over the last 30 days.")],
+      ["`temperature_2m`, `temperature_2m_lo`, `temperature_2m_hi`", L("Teplota ve 2 m (°C) a spodní a horní konec 85% rozpětí kolem ní („±“ v grafu), spočítaného z chyb naší předpovědi za posledních 30 dní.", "Temperature at 2 m (°C) and the lower and upper end of the 85 % range around it (the “±” in the chart), from the errors of our forecast over the last 30 days.")],
       ["`precipitation`", L("Srážky (mm) za hodinu, která v daném čase končí.", "Precipitation (mm) in the hour that ends at the time.")],
       ["`wind_speed_10m`, `wind_gusts_10m`, `wind_direction_10m`", L("Průměrný vítr v 10 m (m/s), nejsilnější náraz v hodině (m/s) a směr, odkud vane (°; `null` v bezvětří).", "Mean wind at 10 m (m/s), the highest gust in the hour (m/s) and the direction it blows from (°; `null` in calm).")],
       ["`cloud_cover`, `cloud_cover_low`", L("Celková a nízká oblačnost (%). Celková je průměr modelů opravený podle pozorování ČHMÚ.", "Total and low cloud cover (%). The total is the mean of the models corrected against ČHMÚ observations.")],
