@@ -163,7 +163,7 @@ export function indexDoc(okresy, meta, generated) {
 // AI okres files: the same file as the combined forecast's, with the MeteoVerdict AI's values
 
 export const AI_METHOD =
-  "MeteoVerdict AI (experimental, unverified): hourly temperature and wind, and by part of day temperature, wind, gusts, cloud, sunshine, symbol, precipitation, rain probability and heavy rain. The hourly precipitation, cloud and sunshine are the combined forecast's hour-to-hour shape fitted to the AI's value of each part of day; the 80 % range of the temperature is the combined forecast's width around the AI's temperature; a part the AI has no row for is the combined forecast's";
+  "MeteoVerdict AI (experimental, unverified): hourly temperature and wind, and by part of day temperature, wind, gusts, cloud, sunshine, symbol, precipitation, rain probability and heavy rain. The hourly precipitation, cloud and sunshine are the combined forecast's hour-to-hour shape fitted to the AI's value of each part of day; the 85 % range of the temperature is the combined forecast's width around the AI's temperature; a part the AI has no row for is the combined forecast's";
 /** The method when the AI file has its own hourly rain, cloud, sunshine and range. */
 export const AI_METHOD_HOURLY =
   "MeteoVerdict AI (experimental, unverified): hourly temperature, wind, precipitation, cloud and sunshine, and by part of day temperature, wind, gusts, cloud, sunshine, symbol, precipitation, rain probability and heavy rain. The hourly precipitation, cloud and sunshine are the AI's own hourly values, consistent with its value of each part of day (sums of precipitation and sunshine, mean cloud); the 80 % range of the temperature comes from the AI's own past errors (the combined forecast's method). Hours the AI has no value for keep the combined forecast's shape fitted to the AI's parts; a part the AI has no row for is the combined forecast's";
@@ -223,7 +223,7 @@ function fitHourlyToParts(h, parts, own = {}) {
 /**
  * The AI file of one okres, or null where the AI has no hourly series for it. Hourly:
  * the combined series with temperature and wind replaced by the AI's where it has a value
- * for the same hour (the 80 % range of the temperature is null on those hours: it belongs
+ * for the same hour (the 85 % range of the temperature is null on those hours: it belongs
  * to the combined forecast). Parts: the AI outlook's row (every field it has a value for,
  * including precipitation, cloud, sunshine, symbol, gusts and rain) for each day and part; a
  * field the AI has no value for, or a part it has no row for, keeps the combined forecast's.
@@ -268,7 +268,7 @@ export function aiOkresDoc({ okres, outlook, hourly, aiForecast, aiOutlook, meta
   const usedTemperature = used.temperature_2m;
   const ownHourly = AI_OWN_HOURLY.some((v) => used[v].some(Boolean));
   const ownRange = used.temperature_2m_lo.some(Boolean) && used.temperature_2m_hi.some(Boolean);
-  // the 80 % range elsewhere: the combined forecast's width around the AI's temperature
+  // the 85 % range elsewhere: the combined forecast's width around the AI's temperature
   const blendT = series.temperature_2m;
   if (h.temperature_2m_lo && h.temperature_2m_hi) {
     const [lo, hi] = [series.temperature_2m_lo, series.temperature_2m_hi];

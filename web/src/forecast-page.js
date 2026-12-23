@@ -155,7 +155,7 @@ function chart(forecast, combined, table, variable, colors, names, nights, selec
     });
   }
   const ours = points(combined);
-  // the 80 % range of our temperature (outlook-hourly): a band behind
+  // the 85 % range of our temperature (outlook-hourly): a band behind
   // the line and, in its tooltip, how far it reaches
   const band = [];
   if (variable === "temperature_2m" && range) {
@@ -253,10 +253,10 @@ function chart(forecast, combined, table, variable, colors, names, nights, selec
   return figure;
 }
 
-// "−1,4 / +1,2 °C": the 80 % range as offsets from our forecast
+// "−1,4 / +1,2 °C": the 85 % range as offsets from our forecast
 function offsetText(lo, hi) {
   const one = (v) => `${noNegativeZero(v, 1) < 0 ? "−" : "+"}${Math.abs(v).toLocaleString(document.documentElement.lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}`;
-  return `${one(lo)} / ${one(hi)} °C (80 %)`;
+  return `${one(lo)} / ${one(hi)} °C (85 %)`;
 }
 
 // which forecast is shown: MeteoVerdict AI on every page load where the okres has it, else

@@ -29,7 +29,7 @@ Benešov, `CZ020A` Praha-západ, `CZ0100` Praha).
   the time), `wind_speed_10m` (m/s), `cloud_cover` (%) and `sunshine_duration` (s of
   sunshine in the hour ending at the time; both corrected against ČHMÚ observations);
   6 days; `null` where fewer than two models cover an hour. `temperature_2m_lo` and
-  `temperature_2m_hi` (°C) are the 80 % range around the temperature (the "±" of the chart; absent
+  `temperature_2m_hi` (°C) are the 85 % range around the temperature (the "±" of the chart; absent
   until computed).
 - `forecast.parts`: per day and part of day in Prague time (`night`, `morning`,
   `afternoon`, `evening`, `day`): `tmin`, `tmax`, `precipitation`, `rain_probability`,
