@@ -8,7 +8,10 @@ import "./fit-map.js";
 import { COMBINED, weightTable } from "./forecast.js";
 import { drawIcon, glyph, iconCanvas } from "./icons.js";
 import { setUpLanguage } from "./i18n.js";
-import { addLocateControl } from "./locate-control.js";
+import { setUpSimpleView } from "./simple-view.js";
+import { simpleRadar } from "./simple-radar.js";
+import { isSimple, onModeChange } from "./mode.js";
+import { addLocateControl, locationDot } from "./locate-control.js";
 import { OUTSIDE_KM, nearestPlace } from "./home-place.js";
 import { mapModelOptions, modelHorizon, modelPeriods, modelSymbol, parseModelParts, parseModels } from "./models.js";
 import { MIN_ZOOM, addObceLayers, goToObec, nearestObec, obceDrawn, obcePartRows, paintObce } from "./obce-map.js";
@@ -29,7 +32,7 @@ import {
 } from "./tv.js";
 import { keepLegendClear, keepRoomForPanels, panelRoom, scrollToPanel, userMoved } from "./panel-room.js";
 import { aiPath } from "./ai-source.js";
-import { seatOkres } from "./seats.js";
+import { seatName, seatOkres } from "./seats.js";
 import { AI_MODEL, aiMapView, aiPeriods, hasAi, loadAi, withAi } from "./ai-model.js";
 import { noNegativeZero } from "./num.js";
 
@@ -77,7 +80,16 @@ const map = new MapLibreMap({
   attributionControl: { customAttribution: `Boundaries: ČÚZK (CC BY 4.0) · ${BASEMAP_ATTRIBUTION}` },
 });
 // the map grows with a long okres panel (it shares a grid cell with it): keep it drawn
-new ResizeObserver(() => map.resize()).observe(map.getContainer());
+new ResizeObserver(() => {
+  map.resize();
+  // the simple view's map always shows the whole country
+  if (!isSimple() || !map.getContainer().clientWidth) return;
+  // on a wide window the map's switches lie on its top edge (style.css)
+  const padding = window.matchMedia("(min-width: 900px)").matches
+    ? { top: 64, right: 24, bottom: 24, left: 24 }
+    : 10;
+  map.fitBounds(BOUNDS, { padding, animate: false });
+}).observe(map.getContainer());
 keepRoomForPanels(map.getContainer().parentElement, map.getContainer(), [document.getElementById("okres-panel")]);
 keepLegendClear(document.getElementById("headline"), document.getElementById("show-box"));
 map.addControl(new NavigationControl({ showCompass: false }));
@@ -99,10 +111,53 @@ addLocateControl(map, {
     await chooseObec(nearestPlace(places, lat, lon, OUTSIDE_KM));
   },
 });
+// until the map is first drawn, the simple view's frame says so (style.css)
+map.getContainer().dataset.loading = t("simple.mapLoading");
+// the simple view's screen (simple-view.js) around this map
+let layersAdded;
+const simpleReady = new Promise((resolve) => (layersAdded = resolve));
+let simpleDay = null; // {day, part} it asked for before the map was ready
+const myPlace = locationDot(map);
+// the simple view's place when it is an okres's town: its marker shows the town's values
+let ownTown = null;
+let placeAt = null; // the simple view's place, [lon, lat]
+/** Whether a town's marker stands on the picked place (its dot would peek from behind it). */
+function coverPlace() {
+  if (!placeAt) return;
+  const at = map.project(placeAt);
+  const covered = [...markers.values()].some((m) => {
+    if (m.el.hidden || !m.el.isConnected) return false;
+    const p = map.project(m.lngLat);
+    return Math.hypot(p.x - at.x, p.y - at.y) < 36;
+  });
+  map.getContainer().classList.toggle("place-covered", covered);
+}
+const simple = setUpSimpleView(t, {
+  day(day, part) {
+    simpleDay = { day, part };
+    if (mapReady && isSimple()) update(simpleDay, { replace: true });
+  },
+  place: ({ lon, lat }, own) => {
+    ownTown = own;
+    if (mapReady) paintMarkers(outlook);
+    myPlace.show(lon, lat);
+    placeAt = [lon, lat];
+    coverPlace();
+  },
+  async radar(on, onTime) {
+    await mapLoaded;
+    await simpleReady;
+    // under the radar the okresy are only a faint base, without the markers
+    document.getElementById("map").classList.toggle("radar-on", Boolean(on));
+    map.setPaintProperty("okresy-fill", "fill-opacity", on ? 0.08 : FILL_OPACITY);
+    rain.show(on, onTime);
+  },
+});
+const rain = simpleRadar(map);
 // registered at once: the map may finish loading while the forecast is still on its way
 const mapLoaded = new Promise((resolve) => map.on("load", resolve));
 // on a phone the attribution (compact there) starts open and covers half the map: fold it
-if (window.innerWidth <= 700) foldAttribution(map);
+if (window.innerWidth <= 700 || isSimple()) foldAttribution(map);
 
 async function fetchJson(path) {
   try {
@@ -295,7 +350,8 @@ function markerElement(o) {
     chipBox.append(chip);
     chips[layer] = { chip, text };
   }
-  el.append(top, chipBox);
+  // the town under the temperature: the simple view's map only (style.css)
+  el.append(top, element("span", seatName(o.code, o.name), "wx-town"), chipBox);
   el.addEventListener("click", (event) => {
     event.stopPropagation();
     update({ okres: o.code });
@@ -341,7 +397,9 @@ function buildMarkers(outlook) {
 
 function paintMarkers(outlook) {
   for (const [code, entry] of markers) {
-    setMarker(entry, rowFor(outlook, code, state.day, state.part), state.part, state.shown);
+    const row = rowFor(outlook, code, state.day, state.part);
+    const own = isSimple() && ownTown?.code === code ? ownTown.rowOf(state.day, state.part) : null;
+    setMarker(entry, own ? { ...row, ...own } : row, state.part, state.shown);
   }
   declutter();
 }
@@ -358,7 +416,8 @@ function overview() {
 }
 
 function declutter() {
-  const onlyTowns = overview();
+  // the simple view: the kraj towns only, at any width
+  const onlyTowns = isSimple() || overview();
   const boxes = [...markers]
     .filter(([, m]) => m.el.style.display !== "none")
     .filter(([code]) => !onlyTowns || CAPITALS.includes(code) || code === state.okres)
@@ -379,6 +438,7 @@ function declutter() {
     m.el.hidden = !shown.has(code);
     m.el.classList.toggle("selected", code === state.okres);
   }
+  coverPlace();
 }
 
 // --- headline: follows the values shown --------------------------------------------
@@ -882,6 +942,11 @@ function paintFill(colours) {
  * (opening a link, Back and Forward themselves).
  */
 function update(change = {}, { fromPlay = false, replace = false } = {}) {
+  // the simple view has no panel: an okres tapped on its map is its place
+  if (isSimple() && change.okres) {
+    simple?.okres(change.okres, change.obec);
+    return;
+  }
   if (!fromPlay) stopPlay();
   const before = { ...state, obec: panelObec };
   // another okres (or none) starts on the forecast the map shows
@@ -1076,7 +1141,7 @@ function renderMapPicker() {
 
 /** Once the map and a fresh AI file are there, MeteoVerdict AI is the default (unless chosen already). */
 function defaultToAi() {
-  if (!aiData || !mapReady || mapChosen || mapModel !== COMBINED) return;
+  if (isSimple() || !aiData || !mapReady || mapChosen || mapModel !== COMBINED) return;
   setMapModel(AI_MODEL);
 }
 
@@ -1152,6 +1217,10 @@ function addLayers() {
   map.on("click", "okresy-fill", (event) => {
     // a click on an obec's label opens its panel, not the okres's
     if (map.queryRenderedFeatures(event.point, { layers: ["obce-test-label"] }).length) return;
+    if (isSimple()) {
+      simple?.at(event.lngLat);
+      return;
+    }
     update({ okres: event.features[0].properties.code });
     scrollToPanel(document.getElementById("okres-panel"), true);
   });
@@ -1287,7 +1356,7 @@ async function main() {
     renderMapPicker();
   });
   await Promise.all([mapLoaded, modelsLoaded]);
-  if (aiData && !mapChosen) {
+  if (aiData && !mapChosen && !isSimple()) {
     const view = aiMapView(aiData, outlook);
     if (view) {
       modelViews.set(AI_MODEL, view);
@@ -1298,9 +1367,13 @@ async function main() {
     }
   }
   addLayers();
+  layersAdded();
   buildMarkers(outlook);
+  // drawn: the okresy (idle after their layers) and the markers
+  map.once("idle", () => delete map.getContainer().dataset.loading);
+  if (isSimple()) state = { ...state, ...simpleDay, okres: null, colour: "temperature", shown: ["temperature"] };
   update({}, { replace: true });
-  await openObec(state);
+  if (!isSimple()) await openObec(state);
   // a link to an okres or an obec: its panel in sight on phones too
   if (state.okres) revealPanel();
   // an address pasted into the open page, and Back and Forward through the days, okresy
@@ -1315,6 +1388,21 @@ async function main() {
   document.getElementById("obce-search").replaceChildren(
     placeSearch({ t, load: loadPlaces, choose: chooseObec }),
   );
+  // the simple view's map: temperature and symbols only, its day chosen above it
+  onModeChange((on) => {
+    if (on) {
+      // the simple view shows our combination (it has every day), as its lines below
+      mapChosen = false;
+      if (mapModel !== COMBINED) setMapModel(COMBINED);
+      panelObec = null;
+      update({ okres: null, colour: "temperature", shown: ["temperature"] }, { replace: true });
+    } else {
+      update({ shown: viewOf("").shown }, { replace: true });
+      defaultToAi();
+    }
+    map.resize();
+    fitView();
+  });
   picker.addEventListener("change", () => {
     mapChosen = true;
     setMapModel(picker.value);

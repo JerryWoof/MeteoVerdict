@@ -318,6 +318,15 @@ export function leaveFor(hash) {
 }
 
 /**
+ * The home page's address for the detail page's hash in the simple view (simple-view.js):
+ * the okres in the query, as a hash "#CZ0423" would be sent back (leaveFor).
+ */
+export function simpleHomeFor(hash) {
+  const code = /^#(CZ\w{4})(\/|$)/.exec(hash ?? "")?.[1];
+  return code ? `./?okres=${code}` : "./";
+}
+
+/**
  * How a change of the view goes into the browser's history: "push" (Back returns to the
  * view before) for another day, okres or obec, the steps people retrace; "replace" for
  * the part of the day, the colour and the values, which would only fill the history.

@@ -6,6 +6,7 @@
 import { STRINGS } from "../src/i18n.js";
 import { navHtml } from "../src/nav.js";
 import { injectInfoText, injectSeo } from "./seo.mjs";
+import { MODE_BUTTON, MODE_HEAD_SCRIPT } from "../src/mode.js";
 import { THEME_BUTTON, THEME_HEAD_META, THEME_HEAD_SCRIPT } from "../src/theme.js";
 
 const TEXT_ELEMENT = /<(\w+)\b([^>]*?\bdata-i18n="([^"]+)"[^>]*)>([^<]*)<\/\1>/g;
@@ -14,8 +15,8 @@ const TEXT_ELEMENT = /<(\w+)\b([^>]*?\bdata-i18n="([^"]+)"[^>]*)>([^<]*)<\/\1>/g
 // (the two in one box, so they never wrap apart)
 export function prerenderTheme(html) {
   return html
-    .replace(/(<meta charset="[^"]*" \/>)/i, `$1\n    ${THEME_HEAD_META}\n    ${THEME_HEAD_SCRIPT}`)
-    .replace(/(<div id="language"[\s\S]*?<\/button><\/div>)/, `<div class="hdr-tools">$1${THEME_BUTTON}</div>`);
+    .replace(/(<meta charset="[^"]*" \/>)/i, `$1\n    ${THEME_HEAD_META}\n    ${THEME_HEAD_SCRIPT}\n    ${MODE_HEAD_SCRIPT}`)
+    .replace(/(<div id="language"[\s\S]*?<\/button><\/div>)/, `<div class="hdr-tools">$1${MODE_BUTTON}${THEME_BUTTON}</div>`);
 }
 
 export function prerenderI18n(html, file) {
