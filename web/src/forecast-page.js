@@ -9,6 +9,7 @@ import {
   COMBINED, VARIABLES, bestPerLeadDay, dailySummary, nightBands, weightTable, winnersByLeadDay,
 } from "./forecast.js";
 import { setUpLanguage } from "./i18n.js";
+import { setUpSimpleView } from "./simple-view.js";
 import { glyph } from "./icons.js";
 import { GUST_THRESHOLD, asForecast, modelHorizon, modelPeriods, parseModels } from "./models.js";
 import { fillPicker, issuedText } from "./picker.js";
@@ -24,6 +25,7 @@ import { noNegativeZero } from "./num.js";
 // own outlook.json and obce files, "MeteoVerdict AI" wherever ours is named, no weights
 const AI = new URLSearchParams(window.location.search).get("source") === "ai";
 const t = AI ? aiText(setUpLanguage()) : setUpLanguage();
+setUpSimpleView(t);
 const TIME_ZONE = "Europe/Prague";
 const UNITS = { temperature_2m: "°C", precipitation: "mm", wind_speed_10m: "m/s" };
 

@@ -27,6 +27,7 @@
       <div id="language" class="langsw" role="group" aria-label="Jazyk / Language"><button type="button" data-lang="cs" lang="cs" aria-pressed="true" title="Čeština" aria-label="CS – Čeština">CS</button><button type="button" data-lang="en" lang="en" aria-pressed="false" title="English" aria-label="EN – English">EN</button></div>
     </header>
     <main class="content map-page">
+      <section id="simple" class="simple-view simple-only" aria-live="polite"></section>
       <div class="page-head">
         <h1 class="page-title" data-i18n="page.tvTitle">Weather forecast</h1>
       </div>
@@ -53,6 +54,7 @@
           </div>
         </div>
       </nav>
+      <div id="simple-mapbar" class="simple-view simple-only"></div>
       <div class="map-wrap">
         <!-- keyboard: past the 77 markers to the okresy as a table (below the map) -->
         <a class="skip-link" href="#okres-list" data-i18n="tv.skipMap">Skip the map markers</a>
@@ -75,6 +77,7 @@
         </aside>
         <aside id="okres-panel" class="map-box panel" aria-live="polite" aria-label="Podrobnosti místa" data-i18n-aria="aria.detail"></aside>
       </div>
+      <section id="simple-after" class="simple-view simple-only"></section>
       <!-- the map's forecast as a table, for screen readers and keyboards (tv-page.js renderTable;
            drawn only while open) -->
       <details id="okres-list" class="okres-list">

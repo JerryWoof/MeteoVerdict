@@ -3859,7 +3859,7 @@ svg[class^="plot-"],
 }
 
 /* ---------------------------------------------------------------------------------------
-   Calm look (prototype): the tokens above plus these rules, nothing else. Rules taken from
+   Calm look: the tokens above plus these rules, nothing else. Rules taken from
    the restraint of benji.org: a warm almost-white page, grey meta text, small quiet type with
    gentle weights, air instead of boxes and borders, one accent (the ink), no heavy shadows,
    and state shown by a soft fill or a hairline instead of a black block. Only the chrome
@@ -4126,4 +4126,259 @@ li {
   text-decoration: underline;
   text-underline-offset: 0.2em;
   cursor: pointer;
+}
+
+/* ---------------------------------------------------------------------------------------
+   Simple / detailed view (src/mode.js): the simple view leaves things out of the
+   detailed page; nothing is moved or enlarged.
+   --------------------------------------------------------------------------------------- */
+/* the header switch: as tall as the CS | EN switch and the theme button, pressed = details shown */
+.modebtn {
+  flex: 0 0 auto;
+  height: 30px;
+  padding: 0 0.6rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+.modebtn:hover {
+  color: var(--ink);
+}
+:root[data-mode="full"] .modebtn {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--surface);
+}
+@media (max-width: 460px) {
+  header .hdr-tools {
+    gap: 8px;
+  }
+  .modebtn {
+    padding: 0 0.45rem;
+    font-size: 0.72rem;
+  }
+}
+
+/* what only one of the two views has */
+:root[data-mode="simple"] .full-only,
+:root:not([data-mode="simple"]) .simple-only {
+  display: none !important;
+}
+.mode-source {
+  margin: 0.35rem 0 0;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+.mode-source strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* radar: no speeds, no list of layers; the colour scale of the rain stays */
+:root[data-mode="simple"] :is(#speed, #window-hint, #layers) {
+  display: none;
+}
+/* heatmap: no colour modes and overlays */
+:root[data-mode="simple"] #heat-options {
+  display: none;
+}
+@media (max-width: 700px) {
+  :root[data-mode="simple"] body.heatmap #ribbon {
+    min-height: 100px;
+  }
+}
+
+/* the forecast page's simple view (simple-view.js): the place's weather, the map and the
+   coming days; everything else is the detailed view's */
+:root[data-mode="simple"] main:has(> #simple) > :not(.simple-view, .map-wrap),
+:root[data-mode="simple"] main:has(> #simple) .map-wrap > :not(#map),
+:root[data-mode="simple"] body:has(#simple) :is(#status, .mv-locate),
+:root[data-mode="simple"] body:has(#simple) .maplibregl-ctrl:has(> .mv-locate),
+:root[data-mode="simple"] .site-nav :is([href$="heatmap.html"], [href$="compare-models.html"]) {
+  display: none !important;
+}
+:root[data-mode="simple"] body.page:has(#simple) main.content {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 0.5rem 1rem 1.5rem;
+}
+:root[data-mode="simple"] body:has(#simple) .map-frame {
+  height: 340px;
+  border: 1px solid var(--map-edge);
+  border-radius: var(--radius);
+}
+@media (max-width: 700px) {
+  :root[data-mode="simple"] body:has(#simple) .map-frame { height: 230px; }
+}
+.simple-view p { margin: 0; }
+.simple-view ol, .simple-view ul:not(.place-list) { list-style: none; margin: 0; padding: 0; }
+.simple-place { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.simple-place h1 { margin: 0; font-size: 1.45rem; }
+.simple-place button { border: 0; background: none; color: var(--ink); font: inherit; font-weight: inherit; padding: 0; cursor: pointer; }
+.simple-place .simple-here { display: grid; place-items: center; width: 2rem; height: 2rem; }
+.simple-view .place-search { margin: 0.4rem 0; }
+.simple-now { display: flex; align-items: center; gap: 0.8rem; padding: 0.2rem 0; }
+.simple-temp { font-size: 3.2rem; font-weight: 700; line-height: 1.1; }
+/* three sizes of text in the whole view: 0.75rem for labels, 0.9rem for text and numbers,
+   and the place's temperature */
+.simple-words { display: flex; flex-direction: column; font-size: 0.9rem; }
+.simple-words > span::first-letter { text-transform: uppercase; }
+.simple-view small { font-size: 0.75rem; font-weight: 400; color: var(--muted); }
+.simple-view .simple-rain { font-size: 0.9rem; padding: 0.45rem 0.7rem; border-radius: var(--radius); background: var(--info-bg); color: var(--info-ink); }
+.simple-view .simple-warn { margin-top: 0.3rem; font-size: 0.9rem; font-weight: 600; color: var(--danger); }
+.simple-view .simple-hours { display: flex; gap: 0.2rem; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; padding: 0.6rem 0 0.3rem; mask-image: linear-gradient(90deg, #000 calc(100% - 2.5rem), transparent); }
+.simple-hours li { display: flex; flex: 0 0 3.1rem; flex-direction: column; align-items: center; gap: 0.15rem; font-size: 0.75rem; }
+.simple-hours strong { font-size: 0.9rem; font-weight: 650; }
+.simple-hours .simple-mm { color: var(--link); }
+.simple-hours small { white-space: nowrap; }
+.simple-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 1.25rem; margin: 0.3rem 0 0; font-size: 0.9rem; }
+.simple-facts div { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; padding: 0.3rem 0; border-bottom: 1px solid var(--line); }
+.simple-facts dt { font-size: 0.75rem; color: var(--muted); white-space: nowrap; }
+.simple-facts dd { margin: 0; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.simple-mapbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; margin: 0.4rem 0; }
+.simple-group { display: flex; gap: 0.3rem; }
+.simple-group:nth-of-type(2) { margin-left: auto; }
+.simple-group[hidden], .simple-mapbar p[hidden] { display: none; }
+.simple-button {
+  padding: 0.25rem 0.7rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.simple-button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }
+.simple-radartime, .simple-legend { font-size: 0.82rem; color: var(--muted); }
+.simple-radartime { margin-left: auto !important; }
+.simple-legend { display: flex; flex-basis: 100%; align-items: center; gap: 0.4rem; }
+.simple-legend i { flex: 0 0 8rem; height: 0.55rem; border-radius: 3px; background: linear-gradient(90deg, #3000a8, #0000fc, #006cc0, #00a000, #9cdc00, #e0dc00, #fcb000, #fc5800, #a00000); }
+.wx-town { display: none; }
+/* the town's name as the detailed map's chips; the temperature as there, with no box */
+:root[data-mode="simple"] .wx-town {
+  display: block;
+  margin-top: -0.1rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: var(--chip-bg);
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-shadow: none;
+  white-space: nowrap;
+}
+/* the picked place's dot, unless a town's marker stands there already */
+:root[data-mode="simple"] #map.place-covered:not(.radar-on) .my-location-dot { display: none; }
+:root[data-mode="simple"] #map.radar-on .wx-marker { display: none !important; }
+/* the days as a table: the head, the days and their parts share the columns */
+.simple-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 1.75rem 4.2rem 4.2rem 3.2rem;
+  align-items: center;
+  column-gap: 0.5rem;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+.simple-line > span:nth-child(n + 3) { text-align: right; }
+.simple-head { padding: 0.9rem 0 0.25rem; border-bottom: 1px solid var(--line-strong); font-size: 0.75rem; color: var(--muted); }
+.simple-days li { border-bottom: 1px solid var(--line); }
+.simple-days summary { min-height: 2.9rem; cursor: pointer; list-style: none; font-weight: 400; }
+.simple-days summary::-webkit-details-marker { display: none; }
+.simple-days summary:hover { background: var(--surface-hover); }
+.simple-name, .simple-water { display: flex; flex-direction: column; line-height: 1.25; }
+.simple-water { align-items: flex-end; }
+.simple-water > span { color: var(--link); }
+.simple-water > .simple-dry { color: var(--muted); }
+.simple-days summary .simple-name > span { font-weight: 650; }
+.simple-temps { display: flex; justify-content: flex-end; align-items: baseline; gap: 0.45rem; }
+.simple-temps strong { font-weight: 650; }
+.simple-temps small { min-width: 1.6rem; text-align: right; }
+.simple-strong { color: var(--danger); font-weight: 650; }
+.simple-dayparts { background: var(--surface-warm); }
+.simple-dayparts li { min-height: 2.2rem; border: 0; }
+.simple-dayparts .simple-name { padding-left: 0.75rem; font-size: 0.75rem; color: var(--muted); }
+/* the parts have one temperature: under the days' highs */
+.simple-dayparts .simple-temps { padding-right: 2.05rem; }
+.simple-view .simple-source, .simple-view .chmi-notice, .simple-view .simple-note { margin-top: 0.8rem; font-size: 0.82rem; color: var(--muted); }
+/* the simple view scrolls: its footer follows the page, as on a phone */
+:root[data-mode="simple"] body.map-page:has(#simple) > footer { position: static; }
+:root[data-mode="simple"] #map[data-loading]::after {
+  content: attr(data-loading);
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  pointer-events: none;
+}
+/* nothing moves while the forecast loads: until it is written, the map and what goes around it
+   keep their places unseen, and the page shows in one piece */
+:root[data-mode="simple"] main:has(> #simple:empty) > :not(#simple) { visibility: hidden; }
+:root[data-mode="simple"] #simple:empty::before {
+  content: attr(data-loading);
+  display: block;
+  padding: 1rem 0;
+  color: var(--muted);
+  text-align: center;
+}
+/* a wide window: the forecast is a column on the left, the map takes the rest of the screen
+   and stays in view while the days scroll */
+@media (min-width: 900px) {
+  :root[data-mode="simple"] body.page:has(#simple) main.content {
+    display: grid;
+    grid-template-columns: minmax(0, 25rem) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    column-gap: 1.25rem;
+    max-width: none;
+    padding: 0 var(--gutter) 0.5rem;
+  }
+  :root[data-mode="simple"] #simple { grid-area: 1 / 1; }
+  :root[data-mode="simple"] #simple-after { grid-area: 2 / 1; margin-top: 0.8rem; border-top: 1px solid var(--line); }
+  :root[data-mode="simple"] main:has(> #simple) > .map-wrap,
+  :root[data-mode="simple"] #simple-mapbar {
+    grid-area: 1 / 2 / 3 / 3;
+    align-self: start;
+    position: sticky;
+    top: 0.5rem;
+  }
+  /* the map's switches lie on the map, like the radar page's boxes */
+  :root[data-mode="simple"] #simple-mapbar {
+    z-index: 3;
+    margin: 0 3.5rem 0 0.6rem;
+    padding-top: 0.6rem;
+    pointer-events: none;
+  }
+  :root[data-mode="simple"] #simple-mapbar .simple-mapbar { justify-content: flex-start; gap: 0.9rem; margin: 0; }
+  :root[data-mode="simple"] #simple-mapbar .simple-group:nth-of-type(2) { margin-left: 0; }
+  :root[data-mode="simple"] #simple-mapbar :is(.simple-group, .simple-radartime, .simple-legend) { pointer-events: auto; }
+  :root[data-mode="simple"] #simple-mapbar :is(.simple-radartime, .simple-legend) {
+    padding: 0.2rem 0.6rem;
+    border-radius: var(--radius);
+    background: var(--box-bg-strong);
+  }
+  :root[data-mode="simple"] #simple-mapbar .simple-radartime { margin-left: 0 !important; }
+  :root[data-mode="simple"] #simple-mapbar .simple-legend { flex-basis: auto; }
+  :root[data-mode="simple"] body:has(#simple) .map-frame {
+    height: calc(100vh - 6rem);
+    height: calc(100dvh - 6rem);
+    min-height: 22rem;
+  }
+}
+
+/* sources and licences on a phone: each source as a block; four columns cut the links off */
+@media (max-width: 600px) {
+  #info[data-page="credits"] .doc-table :is(table, tbody, tr, td) { display: block; }
+  #info[data-page="credits"] .doc-table tr:has(th) { display: none; }
+  #info[data-page="credits"] .doc-table tr { padding: 0.5rem 0; border-bottom: 1px solid var(--line); }
+  #info[data-page="credits"] .doc-table td { padding: 0; border: 0; overflow-wrap: anywhere; }
+  #info[data-page="credits"] .doc-table td:first-child { font-weight: 650; }
 }
