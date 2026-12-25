@@ -2,6 +2,8 @@
 an httpx mock with range requests (no network)."""
 
 import math
+import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -925,3 +927,44 @@ def test_segments_are_cut_at_the_chunk_borders_only_when_asked():
     )
     covered = {x for _, a, b in bucket.segments(cells, align=400) for x in range(a, b + 1)}
     assert {x for _, x in cells} <= covered
+
+
+def test_the_files_of_a_run_are_opened_side_by_side_and_all_closed(tmp_path, monkeypatch):
+    fake = FakeBucket()
+    complete(fake, tmp_path, ALADIN)
+    opened, closed, inside, most = [], [], [0], [0]
+    lock, real = threading.Lock(), bucket.Bucket.open
+
+    class Reader:
+        def __init__(self, reader):
+            self.reader, self.shape = reader, reader.shape
+
+        def __getitem__(self, key):
+            return self.reader[key]
+
+        def close(self):
+            closed.append(self)
+            self.reader.close()
+
+    def slow_open(self, path):
+        with lock:
+            inside[0] += 1
+            most[0] = max(most[0], inside[0])
+        time.sleep(0.05)
+        found = real(self, path)
+        with lock:
+            inside[0] -= 1
+            if found is not None:
+                found = Reader(found)
+                opened.append(found)
+        return found
+
+    monkeypatch.setattr(bucket.Bucket, "open", slow_open)
+    assert read(fake, ALADIN).rows is not None
+    assert most[0] > 1
+    assert len(opened) > 1 and set(opened) == set(closed)
+    # also when the run turns out incomplete
+    opened.clear(), closed.clear()
+    fake.files = {k: v for k, v in fake.files.items() if "precipitation" not in k}
+    assert "precipitation.om missing" in read(fake, ALADIN).reason
+    assert set(opened) == set(closed)

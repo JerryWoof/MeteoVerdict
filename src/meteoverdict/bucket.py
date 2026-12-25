@@ -909,17 +909,18 @@ def read_run(
     (``Fetched.extra_complete``). Rows up to ``max_lead_h`` (the outlook reads past
     ``runs.MAX_LEAD_H``; completeness is judged up to the usual horizon all the same).
     Network errors other than missing files propagate."""
-    readers: dict = {}
+    opening: dict = {}
     if extra is not True and extra:
         extra = frozenset(extra)
     try:
-        return _read_run(bucket, model, run, stations, cells, pool, readers, extra, max_lead_h)
+        return _read_run(bucket, model, run, stations, cells, pool, opening, extra, max_lead_h)
     finally:  # close the readers here, not at interpreter exit (omfiles holds callbacks)
-        for reader in readers.values():
-            reader.close()
+        for future in opening.values():
+            if not future.cancel() and future.exception() is None and future.result() is not None:
+                future.result().close()
 
 
-def _read_run(bucket, model, run, stations, cells, pool, readers, extra, max_lead_h) -> Fetched:
+def _read_run(bucket, model, run, stations, cells, pool, opening, extra, max_lead_h) -> Fetched:
     source = SOURCES.get(model.id)
     if source is None:
         return Fetched(None, "not in the bucket")
@@ -940,10 +941,20 @@ def _read_run(bucket, model, run, stations, cells, pool, readers, extra, max_lea
     have = leads(times[source.bucket])
     if not set(need) <= have:
         return Fetched(None, f"{len(set(need) & have)} of {len(need)} lead hours written")
-    axes, indices, grids = {}, {}, {}
+    listed = {b: meta_variables(m) for b, m in metas.items()}
+    further = source.extra_files(listed, extra is not True) if extra else {}
+    if extra and extra is not True:
+        further = {variable: found for variable, found in further.items() if variable in extra}
+    # every file is opened (a HEAD and its index) at the same time: one after another they took
+    # longer than the values, the bucket being 0.2 s away
+    names = [key for parts in files_.values() for key in parts]
+    names += [(b, name) for b, derived in further.values() for name in derived.files]
+    for key in dict.fromkeys(names):
+        opening[key] = pool.submit(bucket.open, f"{run_path(key[0], run)}/{key[1]}.om")
+    readers, axes, indices, grids = {}, {}, {}, {}
     for variable, parts in files_.items():
         for bucket_model, name in parts:
-            reader = bucket.open(f"{run_path(bucket_model, run)}/{name}.om")
+            reader = opening[(bucket_model, name)].result()
             if reader is None:
                 return Fetched(None, f"{name}.om missing ({bucket_model})")
             readers[(bucket_model, name)] = reader
@@ -964,16 +975,12 @@ def _read_run(bucket, model, run, stations, cells, pool, readers, extra, max_lea
             indices[bucket_model] = {sid: (y, x) for sid, y, x in rows}
     chosen, extra_complete = {}, True
     if extra:
-        listed = {b: meta_variables(m) for b, m in metas.items()}
-        named = extra is not True
-        for variable, (bucket_model, derived) in source.extra_files(listed, named).items():
-            if extra is not True and variable not in extra:
-                continue
+        for variable, (bucket_model, derived) in further.items():
             usable = True
             for name in derived.files:
                 if (bucket_model, name) in readers:
                     continue
-                reader = bucket.open(f"{run_path(bucket_model, run)}/{name}.om")
+                reader = opening[(bucket_model, name)].result()
                 if reader is None:  # listed, not written yet
                     usable = extra_complete = False
                     break

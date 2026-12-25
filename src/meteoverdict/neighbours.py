@@ -14,6 +14,8 @@ own stations. A borrowed station still counts in its own okres too.
 
 from __future__ import annotations
 
+import hashlib
+import io
 from functools import cache
 
 import numpy as np
@@ -61,12 +63,33 @@ def _okres_segments() -> tuple[tuple[str, str, np.ndarray], ...]:
     return tuple((r.code, r.name, _segments(r)) for r in load_regions("okres"))
 
 
+#: the last tables of ``distances``, by the station columns they were made from
+_DISTANCES: dict[bytes, pl.DataFrame] = {}
+_DISTANCES_KEPT = 4
+
+
 def distances(stations: pl.DataFrame) -> pl.DataFrame:
     """Distance (km) of every station to every okres; 0 for the okres it belongs to.
 
     Columns ``region``, ``region_name``, ``station_id``, ``distance_km``. Needs the
     station columns ``id``, ``lon``, ``lat`` and ``okres_code``.
+
+    The table of the same stations is kept: the blend test aggregates the scores once per
+    training day (~185 times) and made it again each time, 0.95 s of geometry on the Spark.
     """
+    table = io.BytesIO()
+    stations.select("id", "lon", "lat", "okres_code").write_ipc(table)
+    key = hashlib.sha1(table.getvalue()).digest()
+    found = _DISTANCES.get(key)
+    if found is None:
+        found = _distances(stations)
+        while len(_DISTANCES) >= _DISTANCES_KEPT:
+            _DISTANCES.pop(next(iter(_DISTANCES)), None)
+        _DISTANCES[key] = found
+    return found.clone()
+
+
+def _distances(stations: pl.DataFrame) -> pl.DataFrame:
     lon = stations["lon"].to_numpy().astype(float)
     lat = stations["lat"].to_numpy().astype(float)
     own = stations["okres_code"].to_list()

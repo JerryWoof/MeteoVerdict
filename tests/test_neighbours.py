@@ -152,3 +152,29 @@ def test_ranking_uses_the_same_pools():
     ranks = ranking.rank(scores(), STATIONS, windows=("all",), resamples=10)
     okres = ranks.filter(pl.col("level") == "okres", pl.col("region") == "CZ0201")
     assert okres.select("model", "rank").rows() == [("a", 1), ("b", 2)]
+
+
+def test_the_table_of_the_same_stations_is_made_once(monkeypatch):
+    stations = pl.DataFrame(
+        {"id": ["a", "b"], "lon": [14.4, 16.6], "lat": [50.1, 49.2], "okres_code": ["CZ0100", None]}
+    )
+    monkeypatch.setattr(neighbours, "_DISTANCES", {})
+    made = []
+    real = neighbours._distances
+    monkeypatch.setattr(neighbours, "_distances", lambda s: made.append(1) or real(s))
+    first = neighbours.distances(stations)
+    assert first.equals(real(stations))
+    # further columns do not matter, and a caller's changes do not reach the kept table
+    again = neighbours.distances(stations.with_columns(pl.lit(1).alias("elevation")))
+    again.insert_column(0, pl.lit(0).alias("x"))
+    assert neighbours.distances(stations).equals(first)
+    assert len(made) == 1
+    # a moved station or another okres is another table
+    for changed in (pl.col("lon") + 0.1, pl.lit("CZ0201").alias("okres_code")):
+        other = stations.with_columns(changed)
+        assert neighbours.distances(other).equals(real(other))
+    assert len(made) == 3
+    # and only the last few are kept
+    for i in range(9):
+        neighbours.distances(stations.with_columns(pl.col("lat") + i / 100))
+    assert len(neighbours._DISTANCES) == neighbours._DISTANCES_KEPT
