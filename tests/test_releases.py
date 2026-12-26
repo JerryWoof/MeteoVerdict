@@ -308,6 +308,53 @@ def test_a_download_that_keeps_breaking_raises_and_leaves_no_file(tmp_path):
     assert list(tmp_path.iterdir()) == []
 
 
+def replaced_while_downloading(gh, monkeypatch, listings_without: int = 0):
+    """x.json gets a new id during the first download; the old id and the browser URL answer 404,
+    the next ``listings_without`` lists do not have it yet."""
+    old, new = gh.asset("data-latest", "x.json"), {**gh.asset("data-latest", "x.json"), "id": 77}
+    left = [listings_without]
+    inner = gh.handler
+
+    def handler(request):
+        path = request.url.path
+        if path.endswith(f"/releases/assets/{old['id']}"):
+            gh.gone = True
+            return httpx.Response(404)
+        if path.endswith("/releases/assets/77"):
+            return httpx.Response(200, content=b"the new one")
+        if getattr(gh, "gone", False) and path.endswith("/assets"):
+            left[0] -= 1
+            return httpx.Response(200, json=[] if left[0] >= 0 else [new])
+        return inner(request)
+
+    monkeypatch.setattr(gh, "handler", handler)
+
+
+@pytest.mark.parametrize("listings_without", [0, 1])
+def test_an_asset_replaced_during_its_download_is_looked_up_again(
+    tmp_path, monkeypatch, listings_without
+):
+    gh = FakeGitHub({"data-latest": ["x.json"]}, public=False)
+    replaced_while_downloading(gh, monkeypatch, listings_without)
+    store = gh.store()
+    store.download("data-latest", "x.json", tmp_path / "x.json")
+    assert (tmp_path / "x.json").read_bytes() == b"the new one"
+    assert gh.waits == list(rel.DOWNLOAD_WAITS[:listings_without])
+
+
+def test_an_asset_that_is_not_served_still_raises(tmp_path, monkeypatch):
+    gh = FakeGitHub({"data-latest": ["x.json"]}, public=False)
+    inner = gh.handler
+    monkeypatch.setattr(
+        gh,
+        "handler",
+        lambda r: httpx.Response(404) if "/releases/assets/" in r.url.path else inner(r),
+    )
+    with pytest.raises(httpx.HTTPStatusError):
+        gh.store().download("data-latest", "x.json", tmp_path / "x.json")
+    assert gh.waits == [] and list(tmp_path.iterdir()) == []
+
+
 def test_download_falls_back_to_the_api_for_a_private_repository(tmp_path):
     gh = FakeGitHub({"data-latest": ["x.json"]}, public=False)
     store = gh.store()

@@ -429,20 +429,42 @@ class GitHubReleaseStore:
 
     def download(self, tag: str, name: str, dest: Path) -> Path:
         """Download the asset ``name`` of ``tag`` to ``dest``: from its
-        ``browser_download_url`` (no API request), else through the API."""
-        asset = self._load(tag)[2][name]
+        ``browser_download_url`` (no API request), else through the API. When another
+        writer replaced the asset since it was listed (a new id, the old one is gone:
+        404), the list is read again and the new one downloaded."""
         dest.parent.mkdir(parents=True, exist_ok=True)
+        asset = self._load(tag)[2][name]
+        for attempt in range(DOWNLOAD_RETRIES + 1):
+            try:
+                return self._download(asset, dest)
+            except httpx.HTTPStatusError as error:
+                if error.response.status_code != 404 or attempt == DOWNLOAD_RETRIES:
+                    raise
+                self.forget(tag)
+                new = self._load(tag)[2].get(name)
+                # the same id: really not served. None: between the delete and the rename
+                if new is not None and new.get("id") == asset["id"]:
+                    raise
+                self.log(f"{name} was replaced by another writer; downloading the new one")
+                if new is None:
+                    self.sleep(DOWNLOAD_WAITS[attempt])
+                else:
+                    asset = new
+        raise AssertionError("unreachable")
+
+    def _download(self, asset: dict, dest: Path) -> Path:
+        name = f"{asset['_tag']}/{asset['name']}"
         if asset.get("browser_download_url") and self._fetch(
             asset["browser_download_url"], {}, dest
         ):
             return dest
         if "id" not in asset:
-            raise KeyError(f"{tag}/{name} has no asset id")
+            raise KeyError(f"{name} has no asset id")
         headers = {**self.headers, "Accept": "application/octet-stream"}
         url = f"{API}/repos/{self.repo}/releases/assets/{asset['id']}"
         self.api_calls += 1
         if not self._fetch(url, headers, dest, api=True):
-            raise httpx.HTTPError(f"could not download {tag}/{name}")
+            raise httpx.HTTPError(f"could not download {name}")
         return dest
 
     def _fetch(self, url: str, headers: dict, dest: Path, api: bool = False) -> bool:
