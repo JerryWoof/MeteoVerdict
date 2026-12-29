@@ -1,3 +1,4 @@
+import hashlib
 import json
 
 import httpx
@@ -550,3 +551,120 @@ def test_a_dropped_connection_is_retried_for_a_get_but_not_for_an_upload():
     gh.limited = [httpx.RemoteProtocolError("Server disconnected")]
     with pytest.raises(httpx.RemoteProtocolError):
         gh.store()._request("POST", "https://uploads.github.com/x")
+
+
+# --- downloads continued over a new connection ---------------------------------------
+BODY = bytes(range(256)) * 8192  # 2 MiB
+
+
+class Storage:
+    """One file with ranges; ``plan``: per request how the body goes ("ok", "slow", "cut")."""
+
+    def __init__(self, plan, etag='"e1"', ranges=True):
+        self.plan, self.etag, self.ranges = list(plan), etag, ranges
+        self.now, self.asked = 0.0, []
+        self.logs, self.waits = [], []
+
+    def handler(self, request):
+        if request.url.host == "api.github.com":
+            if request.url.path.endswith("/assets"):
+                return httpx.Response(200, json=[self.asset])
+            return httpx.Response(200, json={"id": 1, "body": ""})
+        asked = request.headers.get("range")
+        self.asked.append(asked)
+        start = int(asked.removeprefix("bytes=").rstrip("-")) if asked and self.ranges else 0
+        how = self.plan.pop(0) if self.plan else "ok"
+        if how == "changed":
+            self.etag = '"e2"'
+        headers = {"content-length": str(len(BODY) - start)}
+        if self.etag:
+            headers["etag"] = self.etag
+        if start:
+            headers["content-range"] = f"bytes {start}-{len(BODY) - 1}/{len(BODY)}"
+
+        def body():
+            for i, at in enumerate(range(start, len(BODY), 1 << 18)):
+                self.now += 10.0 if how == "slow" else 0.01
+                if how == "cut" and i == 2:
+                    raise httpx.RemoteProtocolError("cut")
+                piece = BODY[at : at + (1 << 18)]
+                yield b"x" * len(piece) if how == "wrong" else piece
+
+        class Body(httpx.SyncByteStream):
+            def __iter__(self):
+                return body()
+
+        return httpx.Response(206 if start else 200, headers=headers, stream=Body())
+
+    def get(self, dest, digest=None):
+        sha = hashlib.sha256(BODY).hexdigest() if digest is None else digest
+        self.asset = {
+            "id": 5,
+            "name": "big",
+            "size": len(BODY),
+            "digest": f"sha256:{sha}",
+            "browser_download_url": "https://github.com/o/r/releases/download/t/big",
+        }
+        store = rel.GitHubReleaseStore(
+            httpx.Client(transport=httpx.MockTransport(self.handler)),
+            "o/r",
+            "t0ken",
+            sleep=self.waits.append,
+            log=self.logs.append,
+            timer=lambda: self.now,
+        )
+        store.download("t", "big", dest)
+        assert dest.read_bytes() == BODY
+        assert [p.name for p in dest.parent.iterdir()] == [dest.name]
+
+
+def test_a_slow_download_continues_over_a_new_connection(tmp_path):
+    s = Storage(["slow", "ok"])
+    s.get(tmp_path / "big")
+    assert s.asked == [None, f"bytes={3 << 18}-"]  # broken off after 30 s, nothing lost
+    assert s.waits == [] and "is slow (0.03 MB/s)" in s.logs[0]
+
+
+def test_a_download_that_stays_slow_is_let_run_after_three_connections(tmp_path, monkeypatch):
+    monkeypatch.setattr(rel, "SLOW_WINDOW", 10.0)
+    s = Storage(["slow"] * 9)
+    s.get(tmp_path / "big")
+    assert len(s.asked) == 1 + rel.SLOW_BREAKS
+
+
+def test_a_download_cut_off_continues_where_it_ended(tmp_path):
+    s = Storage(["cut", "cut", "ok"])
+    s.get(tmp_path / "big")
+    assert s.asked == [None, f"bytes={2 << 18}-", f"bytes={4 << 18}-"]
+    assert s.waits == list(rel.DOWNLOAD_WAITS[:2])
+
+
+@pytest.mark.parametrize("etag", ["", 'W/"weak"'])
+def test_without_a_strong_etag_nothing_is_joined_or_broken_off(tmp_path, etag):
+    s = Storage(["cut", "slow"], etag=etag)
+    s.get(tmp_path / "big")
+    assert s.asked == [None, None]
+
+
+def test_a_file_replaced_meanwhile_is_downloaded_from_the_start(tmp_path):
+    s = Storage(["cut", "changed", "ok"])
+    s.get(tmp_path / "big")
+    assert s.asked == [None, f"bytes={2 << 18}-", None]
+
+
+def test_a_server_without_ranges_sends_the_whole_file_again(tmp_path):
+    s = Storage(["cut", "ok"], ranges=False)
+    s.get(tmp_path / "big")
+    assert s.asked == [None, f"bytes={2 << 18}-"]
+
+
+def test_joined_parts_that_differ_from_the_digest_are_downloaded_whole(tmp_path):
+    s = Storage(["cut", "wrong", "ok"])
+    s.get(tmp_path / "big")
+    assert s.asked == [None, f"bytes={2 << 18}-", None]
+    assert any("differ" in line for line in s.logs)
+
+
+def test_a_whole_download_does_not_look_at_the_digest(tmp_path):
+    # the browser URL serves the newest file of that name, maybe newer than the listing
+    Storage(["ok"]).get(tmp_path / "big", digest="0" * 64)
