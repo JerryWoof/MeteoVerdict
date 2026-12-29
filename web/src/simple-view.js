@@ -16,6 +16,7 @@ import { compass } from "./radar-extras.js";
 import { seatName, seatOkres } from "./seats.js";
 import { feelsLike, gustAhead } from "./simple-facts.js";
 import { WET_MM, rainLevel, rainOutlook, rainSymbol } from "./simple-rain.js";
+import { forecastStale } from "./status.js";
 import { GUST_THRESHOLD, chmiNotice, dayLabel, iconName, parseOutlook, rowFor, simpleHomeFor, sunFor, today } from "./tv.js";
 
 const PLACE_KEY = "meteoverdict.place";
@@ -397,6 +398,7 @@ export function setUpSimpleView(t, map = null) {
     const generated = data.generated ? new Date(data.generated) : null;
     if (generated && !Number.isNaN(generated.getTime())) {
       source.append(` ${t("tv.updated", { time: new Intl.DateTimeFormat(language === "cs" ? "cs-CZ" : "en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Prague" }).format(generated) })}`);
+      if (forecastStale(data.generated)) source.append(" · ", element("span", t("status.stale"), "stale"));
     }
     after.replaceChildren(daysHead(), list, source, warnings(warnings_.length > 0 || gusty.some((r) => wind(r))));
   }

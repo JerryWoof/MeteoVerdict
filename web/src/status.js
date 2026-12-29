@@ -13,6 +13,14 @@ export function statusText(meta, t) {
 /** Older than this (hours since the map was generated) the heatmap's status line warns: "starší data". */
 export const HEAT_STALE_HOURS = 30;
 
+/** Hours since a forecast's issue after which its issue time is marked "older data" (new ones normally come every 2–4 h). */
+export const FORECAST_STALE_HOURS = 8;
+
+/** True when a forecast issued at `generated` (ISO) is older than that; false without a readable time. */
+export function forecastStale(generated, now = Date.now()) {
+  return now - Date.parse(generated ?? "") > FORECAST_STALE_HOURS * 3600e3;
+}
+
 const EN_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** Day and month of a time in Prague. */
