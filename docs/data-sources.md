@@ -1612,7 +1612,9 @@ concurrency group `radar-live` and starts as soon as the old one ends. An hourly
 (`7 * * * *`) is the safety net: its first job ("Live loop running?") lists the
 workflow's active runs and starts a loop only if none has a "Live loop" job queued or
 running, so it exits within seconds while a loop runs (and the concurrency group would
-queue a second one anyway). A failed round is logged and the next one tries again.
+queue a second one anyway). GitHub often skips that schedule, so the External watch workflow
+(every 30 minutes) also starts the loop when the last push to `radar-live` is over 30
+minutes old (`scripts/radar_revive.sh`). A failed round is logged and the next one tries again.
 
 **Expected delay** for a visitor: ČHMÚ has a composite within a minute of its time; the
 loop fetches at +1 min and has pushed by about +1.5 min (a round takes 10–20 s; the first
