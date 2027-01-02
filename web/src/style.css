@@ -2088,7 +2088,8 @@ body.station #facts {
 #status.placeholder {
   visibility: hidden;
 }
-#status.stale {
+#status.stale,
+.simple-view .simple-source .stale {
   color: var(--danger);
   font-weight: 600;
 }

@@ -24,6 +24,7 @@ import { BASEMAP_ATTRIBUTION, BASEMAP_SPEC, GLYPHS, baseLayers, basemapSources, 
 import { EDGE, INK, KRAJE, PAGE_BG, pick, themeMap } from "./map-theme.js";
 import { onThemeChange } from "./theme.js";
 import { fillPicker, issuedText } from "./picker.js";
+import { forecastStale } from "./status.js";
 import {
   COLOURS, LAYERS, NEUTRAL, PARTS, RAMPS, currentPart, dayLabel, displayName, ease,
   iconName, labelFor, lerpRow, mixColor, okresColours, parseOutlook, parseView,
@@ -962,6 +963,7 @@ function update(change = {}, { fromPlay = false, replace = false } = {}) {
     else window.history.replaceState(null, "", hash);
   }
   const view = shownView();
+  renderIssued();
   renderWhen(outlook);
   renderShow();
   paintFill(okresColours(view, state.day, state.part, state.colour));
@@ -1320,6 +1322,20 @@ async function applyHash() {
   await openObec(view);
 }
 
+/**
+ * The header's issue time: of the forecast the map shows (MeteoVerdict AI, else our combination),
+ * marked when it is old. Computed at each drawing (the page has no timer).
+ */
+function renderIssued() {
+  const status = document.getElementById("status");
+  const generated = mapModel === AI_MODEL && mapView ? mapView.generated : outlook.generated;
+  const time = issuedText(generated);
+  const stale = forecastStale(generated);
+  const text = time ? t("tv.updated", { time }) : "";
+  status.textContent = stale ? `${text} · ${t("status.stale")}` : text;
+  status.classList.toggle("stale", stale);
+}
+
 async function main() {
   outlook = parseOutlook(await getJson("data/scores/outlook.json"));
   const status = document.getElementById("status");
@@ -1327,13 +1343,7 @@ async function main() {
     status.textContent = t("tv.none");
     return;
   }
-  const generated = outlook.generated ? new Date(outlook.generated) : null;
-  status.textContent = generated && !Number.isNaN(generated.getTime())
-    ? t("tv.updated", {
-      // the same date and time as in every page's header: "21. 10. 2026 1:32", "21 Oct 2026, 01:32"
-      time: new Intl.DateTimeFormat(language === "cs" ? "cs-CZ" : "en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Prague" }).format(generated),
-    })
-    : "";
+  renderIssued();
   state = viewOf(window.location.hash);
   // phones: the box starts folded so the map stays visible
   document.getElementById("okres-list").addEventListener("toggle", () => renderTable(shownView()));

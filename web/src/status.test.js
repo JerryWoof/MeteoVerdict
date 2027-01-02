@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { translator } from "./i18n.js";
-import { heatStatus, statusText } from "./status.js";
+import { forecastStale, heatStatus, statusText } from "./status.js";
 
 const t = translator("en");
 
@@ -36,4 +36,13 @@ test("heatmap status: generation time in Prague, days of the map, stale after 30
   assert.deepEqual(heatStatus(null, t, "en"), { text: "", stale: false });
   const across = { generated, hours: [{ time: Date.parse("2026-10-30T22:00Z") }, { time: Date.parse("2026-11-02T22:00Z") }] };
   assert.equal(heatStatus(across, translator("cs"), "cs", now).text, "Vygenerováno: 22. 10. 2026 09:02 · mapa na 30. 10.–\u20602. 11.");
+});
+
+test("forecast issue time: old after 8 h", () => {
+  const now = Date.parse("2026-12-29T20:15:00+00:00");
+  assert.equal(forecastStale("2026-12-29T12:15+00:00", now), false); // exactly 8 h
+  assert.equal(forecastStale("2026-12-29T12:14+00:00", now), true);
+  assert.equal(forecastStale("2026-12-29T18:15+00:00", now), false);
+  assert.equal(forecastStale(null, now), false);
+  assert.equal(forecastStale("?", now), false);
 });

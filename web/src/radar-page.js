@@ -24,6 +24,7 @@ import {
   bracket, cellFeatures, compass, hourTicks, lonLatToPixel, nowcastSentence, relativeTime, sample,
   satelliteProduct,
 } from "./radar-extras.js";
+import { frameLoader, satelliteOrder } from "./satellite-frames.js";
 import { BASEMAP_ATTRIBUTION, BASEMAP_SPEC, GLYPHS, PLACE_LAYERS, baseLayers, basemapSources, topLayers } from "./radar-basemap.js";
 import { INK, themeMap } from "./map-theme.js";
 import { placeSearch } from "./place-search.js";
@@ -404,22 +405,23 @@ function showImage(id, url, opacity, coordinates, before = "okresy-line") {
   imageState.set(id, { url, opacity, visible: true, coordinates: String(coordinates) });
 }
 
-const preloaded = new Set();
-function preload(url) {
-  if (!url || preloaded.has(url)) return;
-  preloaded.add(url);
-  const image = new Image();
-  image.src = url;
-}
-
-/** Fetch the images of the shown window into the browser cache so a frame change does not blink. */
-function preloadSatellite(product, meta) {
-  const first = firstTime() - 40 * MINUTE;
-  for (const s of meta?.frames ?? []) {
-    const ms = parseStamp(s);
-    if (ms != null && ms >= first) preload(satUrl(product, meta, s));
-  }
-}
+// satellite images (satellite-frames.js): put on the map only once loaded
+let satAll = false; // the visitor played or moved the slider: load the whole window
+let satAwaited = null; // the URL to show as soon as it is loaded
+const satImages = frameLoader({
+  load: (url) => new Promise((resolve) => {
+    const image = new Image();
+    image.crossOrigin = "anonymous"; // as MapLibre fetches it, so that comes from the cache
+    image.onload = () => resolve(true);
+    image.onerror = () => resolve(false);
+    image.src = url;
+  }),
+  onDone: (url, ok) => {
+    if (url !== satAwaited) return;
+    if (ok) requestDraw();
+    else refreshSoon(); // gone or broken: a fresh frame list, as for a radar frame
+  },
+});
 
 // satellite: the two frames around the time, cross-faded
 function satelliteInfo() {
@@ -439,24 +441,47 @@ function satelliteInfo() {
 function satUrl(product, meta, stamp) {
   return `${folderOf(stamp)}satellite/${product}/${stamp}.${meta?.ext ?? "jpg"}`;
 }
+/** The image of the time shown: the nearest one, no cross-fade. */
+function satStamp({ around }) {
+  return around.b && around.tau >= 0.5 ? around.b : around.a;
+}
+/** False while the animation has to wait for the image of the time shown (a failed one is not waited for). */
+function satelliteReady() {
+  const info = satelliteInfo();
+  if (!info?.around) return true;
+  const url = satUrl(info.product, info.meta, satStamp(info));
+  if (satImages.ready(url) || satImages.failed(url)) return true;
+  satImages.want(url);
+  return false;
+}
 function drawSatellite() {
   const info = satelliteInfo();
+  satAwaited = null;
   if (!info?.around) {
+    satImages.queue([]);
     showImage("sat-a", null);
     showImage("sat-b", null);
     return info;
   }
-  const { product, meta, around } = info;
+  const { product, meta } = info;
   const b = meta.bounds;
   const coordinates = imageCoordinates(
     Array.isArray(b) && b.length === 2 ? { west: b[0][0], south: b[0][1], east: b[1][0], north: b[1][1] } : boundsOf(index),
   );
-  // the nearest image, no cross-fade
-  const nearest = around.b && around.tau >= 0.5 ? around.b : around.a;
-  showImage("sat-a", satUrl(product, meta, nearest), satOpacity, coordinates, "okresy-line-under");
+  const stamp = satStamp(info);
+  const url = satUrl(product, meta, stamp);
+  const first = firstTime() - 40 * MINUTE;
+  const { near, rest } = satelliteOrder((meta.frames ?? []).filter((s) => parseStamp(s) >= first), parseStamp(stamp), parseStamp);
+  satImages.want(url);
+  for (const s of near) satImages.want(satUrl(product, meta, s));
+  satImages.queue(satAll ? rest.map((s) => satUrl(product, meta, s)) : []);
+  // until it is loaded the last image stays
+  if (satImages.ready(url)) showImage("sat-a", url, satOpacity, coordinates, "okresy-line-under");
+  else {
+    satAwaited = url;
+    if (imageState.get("sat-a")?.visible) map.setPaintProperty("sat-a", "raster-opacity", satOpacity);
+  }
   showImage("sat-b", null);
-  if (around.b) preload(satUrl(product, meta, around.b));
-  preloadSatellite(product, meta);
   return info;
 }
 
@@ -507,6 +532,11 @@ function drawAll() {
     map.getSource("cells")?.setData({ type: "FeatureCollection", features: [] });
     renderWhen(); // "no images for this day"
     return true;
+  }
+  // playing waits for the satellite image as it does for the radar frame
+  if (playing && !satelliteReady()) {
+    prefetch();
+    return false;
   }
   const done = drawRadar();
   drawRain();
@@ -575,6 +605,7 @@ function play() {
   if (playing) return stop();
   if (steps.length < 2) return;
   playing = true;
+  satAll = true;
   quiet(true);
   clockState = { ms: shownMs >= lastTime() ? firstTime() : shownMs, hold: 0 };
   shownMs = quantize(clockState.ms);
@@ -601,6 +632,7 @@ function stop() {
 /** Jump to a time (stops the animation). */
 function goTo(ms) {
   stop();
+  satAll = true;
   shownMs = Math.min(lastTime(), Math.max(firstTime(), quantize(ms)));
   requestDraw();
   writeHash();
@@ -1305,6 +1337,7 @@ function refreshSoon() {
     if (!(await load(true))) return;
     for (const url of failed) frames.delete(url);
     failed.clear();
+    satImages.retry();
     shownMs = Math.min(lastTime(), Math.max(firstTime(), keep ?? initialTime()));
     renderTimeline();
     renderStatus();
@@ -1317,6 +1350,7 @@ setInterval(async () => {
   if (view.day !== "live" || playing) return;
   const atNow = shownMs === quantize(lastObserved() ?? 0);
   if (!(await load(true))) return;
+  satImages.retry();
   if (atNow || shownMs == null) shownMs = initialTime();
   shownMs = Math.min(lastTime(), Math.max(firstTime(), shownMs));
   if (atNow) shownMs = quantize(lastObserved() ?? lastTime());
