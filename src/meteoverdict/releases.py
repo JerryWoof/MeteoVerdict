@@ -29,6 +29,7 @@ release with ``MAX_ASSETS - 1`` or more assets is read too.
 
 from __future__ import annotations
 
+import hashlib
 import re
 import sys
 import time
@@ -55,6 +56,12 @@ SECONDARY_WAIT = 60.0
 #: 504'd for minutes at a time: 8 and 9 Nov 2026 failed a cycle and the daily at 2/4/8 s)
 DOWNLOAD_WAITS = (5.0, 15.0, 45.0, 90.0)
 DOWNLOAD_RETRIES = len(DOWNLOAD_WAITS)
+#: a download slower than ``SLOW_RATE`` bytes a second over ``SLOW_WINDOW`` seconds is broken
+#: off and continued over a new connection, at most ``SLOW_BREAKS`` times per file, then it runs
+#: as slow as it is (28 Dec 2026: 0.16-0.27 MB/s instead of about 9, cycles of 82 and 64 min)
+SLOW_RATE = 500_000
+SLOW_WINDOW = 30.0
+SLOW_BREAKS = 3
 _OVERFLOW_RE = re.compile(r"\.(\d+)$")
 #: suffix of a replacement uploaded but not yet renamed to its final name
 PENDING = ".new"
@@ -98,6 +105,24 @@ def rate_limit_wait(response: httpx.Response, now: float, attempt: int) -> float
     return SECONDARY_WAIT * 2**attempt
 
 
+class SlowDownload(Exception):
+    """The transfer fell below ``SLOW_RATE``: worth a new connection."""
+
+
+def _strong_etag(response: httpx.Response) -> str | None:
+    """The ETag that says two parts are of the same bytes (None: none, or a weak one)."""
+    etag = response.headers.get("etag", "")
+    return etag if etag and not etag.startswith("W/") else None
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as f:
+        while chunk := f.read(1 << 20):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def _stderr(message: str) -> None:
     print(message, file=sys.stderr)
 
@@ -119,11 +144,13 @@ class GitHubReleaseStore:
         clock: Callable[[], float] = time.time,
         log: Callable[[str], None] = _stderr,
         max_wait: float = MAX_WAIT,
+        timer: Callable[[], float] = time.monotonic,
     ) -> None:
         self.client = client
         self.repo = repo
         self.notes = notes
         self.sleep, self.clock, self.log, self.max_wait = sleep, clock, log, max_wait
+        self.timer = timer
         self.headers = {
             "Authorization": f"Bearer {token}",
             "Accept": "application/vnd.github+json",
@@ -454,8 +481,9 @@ class GitHubReleaseStore:
 
     def _download(self, asset: dict, dest: Path) -> Path:
         name = f"{asset['_tag']}/{asset['name']}"
+        digest = asset.get("digest") or ""
         if asset.get("browser_download_url") and self._fetch(
-            asset["browser_download_url"], {}, dest
+            asset["browser_download_url"], {}, dest, digest=digest
         ):
             return dest
         if "id" not in asset:
@@ -463,39 +491,98 @@ class GitHubReleaseStore:
         headers = {**self.headers, "Accept": "application/octet-stream"}
         url = f"{API}/repos/{self.repo}/releases/assets/{asset['id']}"
         self.api_calls += 1
-        if not self._fetch(url, headers, dest, api=True):
+        if not self._fetch(url, headers, dest, api=True, digest=digest):
             raise httpx.HTTPError(f"could not download {name}")
         return dest
 
-    def _fetch(self, url: str, headers: dict, dest: Path, api: bool = False) -> bool:
+    def _fetch(
+        self, url: str, headers: dict, dest: Path, api: bool = False, digest: str = ""
+    ) -> bool:
         """Stream ``url`` to ``dest``; False when the URL does not serve the file
         (401/403/404 of a browser URL), raising for other errors after retries.
-        A broken connection (also in the middle of the body) is retried from the start.
+        A connection that breaks or crawls (``SLOW_RATE``) is replaced by a new one, which
+        continues where the last one ended when the server says it is the same file (a strong
+        ETag and a 206 of the asked range), else from the start. A file put together from
+        parts must have the asset's ``digest`` (``sha256:…``), else it is downloaded whole.
         GitHub redirects to its storage host; httpx drops the token on that redirect."""
         part = dest.with_name(dest.name + ".part")
-        for attempt in range(DOWNLOAD_RETRIES + 1):
+        part.unlink(missing_ok=True)
+        try:
+            return self._fetch_to(part, url, headers, dest, api, digest)
+        except BaseException:
+            part.unlink(missing_ok=True)
+            raise
+
+    def _fetch_to(
+        self, part: Path, url: str, headers: dict, dest: Path, api: bool, digest: str
+    ) -> bool:
+        attempt = slow = 0
+        etag: str | None = None  # of the bytes in ``part``; None: they cannot be continued
+        whole = False  # True: no more parts, the last file made of them was wrong
+        while True:
+            have = part.stat().st_size if etag and part.exists() else 0
+            ask = {**headers, "Range": f"bytes={have}-"} if have else headers
             try:
-                with self.client.stream("GET", url, headers=headers, follow_redirects=True) as r:
+                with self.client.stream("GET", url, headers=ask, follow_redirects=True) as r:
                     if not api and r.status_code in (401, 403, 404):
+                        part.unlink(missing_ok=True)
                         return False
                     wait = rate_limit_wait(r, self.clock(), attempt) if api else None
                     if wait is None and r.status_code >= 500:
                         wait = DOWNLOAD_WAITS[min(attempt, DOWNLOAD_RETRIES - 1)]
                     if wait is not None and attempt < DOWNLOAD_RETRIES and wait <= self.max_wait:
                         r.read()
+                        problem = f"answered {r.status_code}"
+                    elif have and not (
+                        r.status_code == 200
+                        or (
+                            r.status_code == 206
+                            and _strong_etag(r) == etag
+                            and r.headers.get("content-range", "").startswith(f"bytes {have}-")
+                        )
+                    ):
+                        # another file, or a range the server does not give: from the start
+                        self.log(f"download of {url} cannot be continued; starting again")
+                        etag = None
+                        continue
                     else:
                         r.raise_for_status()
-                        with part.open("wb") as out:
-                            for chunk in r.iter_bytes(1 << 20):
-                                out.write(chunk)
+                        resumed = r.status_code == 206
+                        etag = None if whole or "content-encoding" in r.headers else _strong_etag(r)
+                        limited = etag is not None and slow < SLOW_BREAKS
+                        self._save(r, part, resumed, limited)
+                        known = resumed and digest.startswith("sha256:")
+                        if known and _sha256(part) != digest.removeprefix("sha256:"):
+                            self.log(f"download of {url}: joined parts differ; starting again")
+                            etag, whole = None, True
+                            continue
                         part.replace(dest)
                         return True
-                problem = f"answered {r.status_code}"
+            except SlowDownload as error:
+                slow += 1
+                size = part.stat().st_size
+                self.log(f"download of {url} is slow ({error}); new connection from byte {size:,}")
+                continue
             except httpx.TransportError as error:
                 if attempt == DOWNLOAD_RETRIES:
-                    part.unlink(missing_ok=True)
                     raise
                 wait, problem = DOWNLOAD_WAITS[attempt], f"broke off ({error!r})"
             self.log(f"download of {url} {problem}; retrying in {wait:.0f} s")
             self.sleep(wait)
-        raise AssertionError("unreachable")
+            attempt += 1
+
+    def _save(self, r: httpx.Response, part: Path, append: bool, limited: bool) -> None:
+        """The body of ``r`` into ``part``; ``limited``: ``SlowDownload`` when it crawls and the
+        rest would still take longer than ``SLOW_WINDOW``."""
+        left = int(r.headers.get("content-length") or 0)
+        since, got = self.timer(), 0
+        with part.open("ab" if append else "wb") as out:
+            for chunk in r.iter_bytes(1 << 18):
+                out.write(chunk)
+                got += len(chunk)
+                left -= len(chunk)
+                took = self.timer() - since
+                if limited and took >= SLOW_WINDOW:
+                    if got < SLOW_RATE * took and left > got:
+                        raise SlowDownload(f"{got / took / 1e6:.2f} MB/s")
+                    since, got = self.timer(), 0
